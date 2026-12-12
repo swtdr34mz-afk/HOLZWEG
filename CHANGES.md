@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- HOLZWEG: the first version - a parallel generative synthesizer in the spirit of the Moog Labyrinth. [major]
+
+## 1.0.0
+- HOLZWEG: the first version - a parallel generative synthesizer in the spirit of the Moog Labyrinth.
 - A sine VCO and a triangle MOD VCO (down to LFO rates) with ring mod and thru-zero FM, noise with a tone control, a mixer that overdrives.
 - Two paths side by side: a smooth wave folder with BIAS and a 2-pole state-variable filter from low pass to band pass; ORDER puts them in parallel or in series, BLEND fades between them.
 - Two decay envelopes, fired by the sequencers through EG TRIG MIX.
@@ -11,3 +13,4 @@
 - The internal clock or the DAW's (1/4 to 1/32, triplets); MIDI notes transpose the sequences or play the VCO.
 - Init and three SIGNATURE sounds, tooltips, the manual, section zoom, the phone remote.
 - Windows VST3 and CLAP, Mac VST3, AU, CLAP and Standalone with installer, Linux VST3, LV2, CLAP and Standalone.
+
