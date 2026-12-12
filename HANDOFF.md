@@ -26,3 +26,8 @@
 - Speichern: `HOLZWEG_MUTATE=1 HolzwegShot` prüft Regler, Sequenzen, BUFFER und Kabel nach Speichern/Laden („state round trip: ok“).
 - GUI-Last: Schatten der Regler zwischengespeichert, ein Regler 3,7 → 0,4 ms; Kabelziehen zeichnet nur noch den Kabelbereich neu.
 - Offen: echter Test in FL Studio/Windows und auf dem Mac (hier nur Linux).
+
+## 12.12.2026 evening
+- SPACE: no predelay (six short diffusers); right-click on SPACE: Room ROOM/HALL/SPACE (`space_room`) and Colour DARK/WARM/BRIGHT (`space_tone`), default HALL/WARM, tested.
+- GUI: keys rendered pixel by pixel (`src/ui/Keys.cpp`, BA-55 Pad material), bit LEDs each their own die/halo/tint, patch points with plug wear and their own lamp glint, spun caps each their own shine/contrast/scratches.
+- Open: homepage manual page (PR #126) still to be rebuilt with `one.sh holzweg` (content.py already has the SPACE menu line); PR #1 keeps `hold` until "raus".
