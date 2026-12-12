@@ -257,6 +257,7 @@ int main()
         p.p[P_VCW_EG1] = p.p[P_VCF_EG1] = p.p[P_BIAS] = 500;
         p.p[P_EG1_DEC] = p.p[P_EG2_DEC] = 1000;
         p.p[P_RUN] = 1;
+        p.p[P_SPACE] = 1000;
         p.cab[0] = Cable{O_VCA, I_VCO_VOCT};
         p.cab[1] = Cable{O_MIXER, I_CUTOFF};
         p.cab[2] = Cable{O_VCA, I_VCW_IN};
@@ -381,6 +382,33 @@ int main()
         };
         CHECK(at(1000, 1000.0f) > 8.0 * at(0, 1000.0f), "resonance: no clear peak at the cutoff");
         CHECK(at(1000, 250.0f) > 0.8 * at(0, 250.0f), "resonance eats the lows");
+    }
+    /* ---- SPACE: off it adds nothing (both sides the same), turned up the room grows - a small one low, long at the top */
+    {
+        auto tail = [](int space, bool &mono) {
+            Engine e;
+            e.prepare(SR);
+            Program p = FACTORY[0];
+            p.p[P_EG2_DEC] = 250;
+            p.p[P_SPACE] = space;
+            e.setProgram(p);
+            e.button(Engine::B_TRIGGER);
+            const int N = 48000 * 3;
+            std::vector<float> L((size_t)N + 256), R((size_t)N + 256);
+            for (int a = 0; a < N; a += 256) e.render(L.data() + a, R.data() + a, 256);
+            mono = true;
+            double q = 0.0;
+            for (int i = 0; i < N; i++) {
+                mono = mono && L[(size_t)i] == R[(size_t)i];
+                if (i > 48000 && i < 96000) q += (double)L[(size_t)i] * L[(size_t)i];
+            }
+            return 10.0 * std::log10(q / 48000.0 + 1e-14);
+        };
+        bool m0, m3, m10;
+        double t0 = tail(0, m0), t3 = tail(300, m3), t10 = tail(1000, m10);
+        CHECK(m0 && t0 < -100.0, "SPACE off: not dry (mono %d, tail %.1f dB)", m0, t0);
+        CHECK(!m10, "SPACE up: no stereo");
+        CHECK(t3 > t0 + 15.0 && t10 > t3 + 25.0 && t10 < -20.0, "SPACE: tails %.1f / %.1f / %.1f dB", t0, t3, t10);
     }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;

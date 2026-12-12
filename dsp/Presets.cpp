@@ -50,7 +50,7 @@ std::vector<Program> build()
                       {P_FOLD, 200}, {P_VCW_EG1, 180}, {P_BIAS, 60},
                       {P_CUTOFF, 500}, {P_VCF_EG1, 230}, {P_VCF_SEQ2, 300}, {P_RES, 420}, {P_FMODE, 180},
                       {P_RANGE2, 450}, {P_LEN2, 5}, {P_BLEND, 620}, {P_TRIGMIX, 260},
-                      {P_EG1_DEC, 330}, {P_EG2_DEC, 540}, {P_TEMPO, 440}, {P_VOLUME, 680}},
+                      {P_EG1_DEC, 330}, {P_EG2_DEC, 540}, {P_TEMPO, 440}, {P_VOLUME, 680}, {P_SPACE, 380}},
                      {0b10110101, {0, 420, -180, 610, 250, -330, 120, 800}},
                      {0b00011011, {-600, 380, 900, -200, 500, 0, 0, 0}},
                      {Cable{O_SEQ2CV, I_BLEND}}));
@@ -63,7 +63,7 @@ std::vector<Program> build()
                       {P_CUTOFF, 640}, {P_VCF_EG1, 150}, {P_RES, 260},
                       {P_BLEND, 380}, {P_TRIGMIX, 480}, {P_EG1_DEC, 170}, {P_EG2_DEC, 300},
                       {P_LEN2, 6}, {P_CORRUPT2, 160}, {P_RANGE2, 300}, {P_VCF_SEQ2, 220},
-                      {P_TEMPO, 500}, {P_VOLUME, 700}},
+                      {P_TEMPO, 500}, {P_VOLUME, 700}, {P_SPACE, 140}},
                      {0b10010001, {-400, 0, 0, 0, 120, 0, 0, 300}},
                      {0b00110100, {0, 0, 500, -200, 0, 800, 0, 0}}));
     /* SIGNATURE 3, the bass: FM from a slow MOD VCO into the sine, the wave folder before the filter (ORDER VCW > VCF),
@@ -75,7 +75,7 @@ std::vector<Program> build()
                       {P_ORDER, OR_VCW_VCF}, {P_FOLD, 380}, {P_VCW_EG1, 180}, {P_VCW_SEQ1, 200}, {P_BIAS, 140},
                       {P_CUTOFF, 430}, {P_VCF_EG1, 280}, {P_RES, 470}, {P_FMODE, 260},
                       {P_BLEND, 860}, {P_EG1_DEC, 420}, {P_EG2_DEC, 580}, {P_LEN1, 7}, {P_LEN2, 5},
-                      {P_TRIGMIX, 150}, {P_TEMPO, 400}, {P_VOLUME, 650}},
+                      {P_TRIGMIX, 150}, {P_TEMPO, 400}, {P_VOLUME, 650}, {P_SPACE, 220}},
                      {0b01101011, {-500, 0, 260, 0, 0, 700, -260, 0}},
                      {0b00010111, {200, -300, 600, 0, -100, 0, 0, 0}},
                      {Cable{O_MVCO, I_FOLD}}));

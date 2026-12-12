@@ -8,6 +8,9 @@
 - Presets: Init + SIG Lost Trail, SIG Tree Knock, SIG Folded Root.
 - Manual: Eintrag `holzweg` in der Homepage (`tools/manuals/content.py`), Seite `manuals/holzweg/`, Tooltips (`src/TipsText.h`) und Offline-Manual (`src/ManualText.h`) daraus erzeugt.
 
+## SPACE (12.12.2026, Wunsch)
+- Eigener Hall auf einem kleinen Regler über BITS (`P_SPACE`, `Space` in `dsp/Engine.cpp`): FDN mit 8 Leitungen, Predelay, 4 Diffusoren, leicht modulierte Leitungen, Dämpfung. Ein Regler steuert Anteil, Größe, Nachhall (0,7–14 s), Predelay, Dämpfung, Modulation. Ab hier ist der Ausgang Stereo (Guard verlinkt beide Seiten). Kosten ca. 0,6 % eines Kerns. SIGNATURE-Presets mit wenig SPACE (380/140/220).
+
 ## Offen
 - Homepage-PR (Karte + Manual) erst mergen, wenn der Release v1.0.0 komplett gebaut ist (alle Plattformen).
 - Toms Rückmeldung zu Farben/Klang nach dem ersten Test einarbeiten.

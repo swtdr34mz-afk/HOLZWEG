@@ -41,6 +41,7 @@ static const swtd::ManLine kManual[] = {
     { 'R', "BLEND", "The folder's path on the left, the filter's on the right." },
     { 'R', "VOLUME", "The output, and the VCA jack." },
     { 'R', "U MIX 1 LEVEL", "U MIX 1 (the ring mod unless patched) into the utility mixer." },
+    { 'R', "SPACE", "HOLZWEG's own reverb, one knob for the whole room. A little: a small room. Halfway: a wide hall. Full: a long, blooming space. The dry sound always stays." },
     { 'S', "The dual sequencer", "" },
     { 'P', "Two sequencers of eight bits each. A bit is on (cyan) or off. On: it fires a trigger and holds a random voltage.", "" },
     { 'R', "TRIGGER", "Fires both envelopes by hand." },

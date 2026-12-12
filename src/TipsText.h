@@ -54,6 +54,8 @@ static const swtd::TipText kTips[] = {
     { "VOLUME", u8"The output, and the VCA jack." },
     { "FILTER U MIX 1 LEVEL", u8"U MIX 1 (the ring mod unless patched) into the utility mixer." },
     { "U MIX 1 LEVEL", u8"U MIX 1 (the ring mod unless patched) into the utility mixer." },
+    { "FILTER SPACE", u8"HOLZWEG's own reverb, one knob for the whole room. A little: a small room. Halfway: a wide hall. Full: a long, blooming space. The dry sound always stays." },
+    { "SPACE", u8"HOLZWEG's own reverb, one knob for the whole room. A little: a small room. Halfway: a wide hall. Full: a long, blooming space. The dry sound always stays." },
     { "DUAL SEQUENCER TRIGGER", u8"Fires both envelopes by hand." },
     { "TRIGGER", u8"Fires both envelopes by hand." },
     { "DUAL SEQUENCER RUN STOP", u8"Starts and stops both sequencers. With the host clock the DAW's transport does it." },

@@ -59,7 +59,7 @@ struct KnobAt {
     float u, v;
     bool big;
     const char *name, *lo, *hi;
-    int style;          /* big: 0 a ring with a few ticks, 1 a crown of fine ticks; small: 0 plain, 1 arrow to the left, 2 at the end of an arrow */
+    int style;          /* big: 0 a ring with a few ticks, 1 a crown of fine ticks; small: 0 plain, 1 arrow to the left, 2 at the end of an arrow, 3 its name beside it */
 };
 const KnobAt KNOBS[] = {
     {P_VCO_FREQ, 0.047f, 0.170f, true, "VCO FREQUENCY", "20Hz", "5kHz", 0},
@@ -94,6 +94,7 @@ const KnobAt KNOBS[] = {
     {P_TRIGMIX, 0.686f, 0.766f, true, "EG TRIG MIX", "SEQ1", "SEQ2", 1},
     {P_EG1_DEC, 0.768f, 0.688f, false, "EG1 DECAY", "", "", 0},
     {P_EG2_DEC, 0.768f, 0.851f, false, "EG2 (VCA) DECAY", "", "", 0},
+    {P_SPACE, 0.473f, 0.567f, false, "SPACE", "", "", 3},          /* (HOLZWEG's own: the reverb, in the gap over BITS) */
 };
 constexpr float U_ORDER = 0.480f, V_ORDER = 0.327f;
 /* the sequencers' keys: four columns, three rows; the bits; the patch bay */
@@ -1418,7 +1419,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
             if (*k.lo) legend(g, k.lo, x - ex, y + ey, 15.0f, 60);
             if (*k.hi) legend(g, k.hi, x + ex, y + ey, 15.0f, 60);
         } else {
-            legend(g, String::fromUTF8(k.name), x, y - Y(0.062f) - 10.0f, 18.0f, 150.0f);
+            if (k.style == 3) legend(g, String::fromUTF8(k.name), x + 52.0f, y - 14.0f, 18.0f, 70.0f);
+            else legend(g, String::fromUTF8(k.name), x, y - Y(0.062f) - 10.0f, 18.0f, 150.0f);
             if (*k.lo) legend(g, k.lo, x - 34.0f, y + 20.0f, 14.0f, 30);
             if (*k.hi) legend(g, k.hi, x + 34.0f, y + 20.0f, 14.0f, 34);
             if (k.style == 1) {

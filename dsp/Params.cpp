@@ -45,6 +45,7 @@ const ParamDef PARAMS[NPARAM] = {
     OO("chain", "Chain Seq", 0), CH("quant", "Quantize", NSCALE, 2, SCALE_NAME), OO("run", "Run", 0),
     CH("clock", "Clock", NCLOCK, CK_INT, CLOCK_NAME), OO("kbd", "Keyboard Pitch", 1),
     CH("reset_recall", "Reset In", 2, 0, RECALL), CH("unipolar", "CV Out Polarity", 2, 0, POLAR),
+    KN("space", "Space", 0),
 };
 
 void paramText(int p, int v, char *out, int n)

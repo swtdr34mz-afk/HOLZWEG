@@ -25,6 +25,7 @@ enum Param {
     P_LEN1, P_LEN2, P_CHAIN, P_QUANT, P_RUN,
     /* HOLZWEG's own */
     P_CLOCK, P_KBD, P_RESET_RECALL, P_UNIPOLAR,
+    P_SPACE,
     NPARAM
 };
 

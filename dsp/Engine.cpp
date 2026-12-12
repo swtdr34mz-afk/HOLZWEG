@@ -4,6 +4,7 @@
 #include "Finish.h"
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace hw
 {
@@ -69,12 +70,109 @@ struct Eg {
     }
 };
 
+/* SPACE: one knob for a whole room, in the manner of a modern "space" reverb - an eight-line feedback delay network
+ * behind a predelay and four diffusers, its lines breathing a little (modulated reads), the highs damped in the loop.
+ * The knob moves everything at once: from a short, quiet room near zero, through a wide hall, to a long blooming
+ * space at the top - its level kept in taste (the dry sound always stays). Stereo out of the mono voice. */
+struct Space {
+    static constexpr int NL = 8;
+    float sr = 48000.0f;
+    std::vector<float> line[NL], pre, ap[4];
+    int wp[NL] = {}, preW = 0, apW[4] = {};
+    float lp[NL] = {}, lfo = 0.0f;
+    float x = 0.0f;                                  /* the knob, smoothed */
+    static constexpr float LEN[NL] = {29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 59.9f, 67.1f, 73.3f};
+    static constexpr float APL[4] = {4.7f, 3.6f, 12.7f, 9.3f};
+    void prepare(float s)
+    {
+        sr = s;
+        for (int i = 0; i < NL; i++) line[i].assign((size_t)(0.11f * sr) + 8, 0.0f);
+        pre.assign((size_t)(0.07f * sr) + 4, 0.0f);
+        for (int i = 0; i < 4; i++) ap[i].assign((size_t)(APL[i] * 0.0013f * sr) + 4, 0.0f);
+        clear();
+    }
+    void clear()
+    {
+        for (auto &l : line) std::fill(l.begin(), l.end(), 0.0f);
+        std::fill(pre.begin(), pre.end(), 0.0f);
+        for (auto &a : ap) std::fill(a.begin(), a.end(), 0.0f);
+        for (float &v : lp) v = 0.0f;
+    }
+    static float rd(const std::vector<float> &b, int w, float d)
+    {
+        const int n = (int)b.size();
+        float p = (float)w - d;
+        while (p < 0.0f) p += (float)n;
+        int i0 = (int)p;
+        float f = p - (float)i0;
+        int i1 = i0 + 1 >= n ? 0 : i0 + 1;
+        return b[(size_t)i0] + (b[(size_t)i1] - b[(size_t)i0]) * f;
+    }
+    void process(float *L, float *R, int n, float knob)
+    {
+        if (knob <= 0.0005f && x <= 0.0005f) { x = 0.0f; return; }
+        const float k = 1.0f - std::exp(-1.0f / (0.08f * sr));
+        float mix = 0, size = 1, preMs = 4, damp = 0.5f, diff = 0.6f, mod = 0, g[NL] = {};
+        for (int i = 0; i < n; i++) {
+            x += (knob - x) * k;
+            if ((i & 15) == 0) {
+                /* what the knob means, all at once (worked out every 16 samples) */
+                mix = 0.55f * std::pow(x, 0.75f);
+                size = 0.45f + 0.85f * x;
+                const float t60 = 0.7f * std::pow(20.0f, std::pow(x, 1.2f));         /* 0.7 s .. 14 s */
+                preMs = 4.0f + 46.0f * x;
+                damp = 1.0f - std::exp(-2.0f * PI * (11000.0f - 5500.0f * x) / sr);
+                diff = 0.55f + 0.2f * x;
+                mod = (0.15f + 1.6f * x) * 0.001f * sr;
+                for (int l = 0; l < NL; l++) g[l] = std::pow(10.0f, -3.0f * LEN[l] * 0.001f * size / t60);
+            }
+            lfo += 0.31f / sr;
+            if (lfo >= 1.0f) lfo -= 1.0f;
+            float in = L[i];
+            pre[(size_t)preW] = in;
+            float s = rd(pre, preW, preMs * 0.001f * sr);
+            if (++preW >= (int)pre.size()) preW = 0;
+            for (int a = 0; a < 4; a++) {                   /* the diffusers: the attack smeared into a cloud */
+                auto &b = ap[(size_t)a];
+                float d = b[(size_t)apW[a]];
+                float v = s + diff * d;
+                b[(size_t)apW[a]] = flushDn(v);
+                s = d - diff * v;
+                if (++apW[a] >= (int)b.size()) apW[a] = 0;
+            }
+            float o[NL], sum = 0.0f;
+            for (int l = 0; l < NL; l++) {
+                float m = mod * sinTurn(lfo + 0.125f * (float)l) * ((l & 1) ? 1.0f : -1.0f);
+                float d = LEN[l] * 0.001f * sr * size + m;
+                float v = rd(line[l], wp[l], juce_clamp(d, 2.0f, (float)line[l].size() - 4.0f));
+                lp[l] += (v - lp[l]) * damp;
+                o[l] = flushDn(lp[l]);
+                sum += o[l];
+            }
+            const float hh = sum * (2.0f / (float)NL);       /* Householder: every line feeds every line */
+            for (int l = 0; l < NL; l++) {
+                float w = (s * 0.35f + (o[l] - hh) * g[l]);
+                line[l][(size_t)wp[l]] = 1.8f * softT(w * (1.0f / 1.8f));
+                if (++wp[l] >= (int)line[l].size()) wp[l] = 0;
+            }
+            float wl = o[0] - o[2] + o[4] - o[6] + 0.5f * (o[1] - o[7]);
+            float wr = o[1] - o[3] + o[5] - o[7] + 0.5f * (o[2] - o[6]);
+            const float dry = 1.0f - 0.22f * x;
+            L[i] = in * dry + wl * mix;
+            R[i] = R[i] * dry + wr * mix;
+        }
+    }
+    static float juce_clamp(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
+};
+
 struct Engine::Impl {
     Engine &e;
     explicit Impl(Engine &o) : e(o) {}
     float srOS = 88200.0f;
     HalfBand hb;
     Finish finish;
+    Space space;
+    float dcXR = 0.0f, dcYR = 0.0f, hfLpR = 0.0f;
     uint32_t rng = 0x1234567u;
 
     /* the patch bay: what feeds each input (-1: its normal), the outputs one sample ago */
@@ -274,6 +372,7 @@ void Engine::prepare(double s)
     d->srOS = 2.0f * sr;
     d->kSm = 1.0f - std::exp(-1.0f / (0.004f * d->srOS));
     d->finish.prepare(s);
+    d->space.prepare(sr);
     for (int p = 0; p < NPARAM; p++) d->k[p].v = d->k[p].t = (float)prog.p[p];
     d->wake = true;
 }
@@ -356,6 +455,8 @@ void Engine::panic()
     D.lim = 1.0f;
     D.foldDc = D.nLp = D.nHp = D.nHpX = 0.0f;
     D.finish.clear();
+    D.space.clear();
+    D.dcXR = D.dcYR = D.hfLpR = 0.0f;
 }
 
 void Engine::button(Button b, int s)
@@ -666,33 +767,40 @@ void Engine::render(float *L, float *R, int n)
     D.hb.flush();
     for (int q = 0; q < NOUT; q++) outShow[q] = show[q];
 
+    /* SPACE, then the console's finish, then the guard - in stereo from here */
+    D.space.process(L, R, n, prog.p[P_SPACE] * 0.001f);
     if (finishOn) {
         D.finish.setContext(1, 48);
         D.finish.process(L, R, n);
     }
-    /* ---- the output's guard (no NaN, no DC, a limit at -3 dBFS, the shrill highs tamed) */
+    /* ---- the output's guard (no NaN, no DC, a limit at -3 dBFS, the shrill highs tamed), both sides linked */
     bool loud = false;
     for (int i = 0; i < n; i++) {
-        float x = L[i];
-        if (!std::isfinite(x)) {
+        float x = L[i], xr = R[i];
+        if (!std::isfinite(x) || !std::isfinite(xr)) {
             panic();
-            x = 0.0f;
+            x = xr = 0.0f;
         }
         float y = x - D.dcX + 0.9995f * D.dcY;
         D.dcX = x;
         D.dcY = flushDn(y);
-        x = y;
-        D.hfLp += (x - D.hfLp) * a5;
-        float lo = D.hfLp, hi = x - lo;
-        float hiPk = std::fabs(hi);
+        float yr = xr - D.dcXR + 0.9995f * D.dcYR;
+        D.dcXR = xr;
+        D.dcYR = flushDn(yr);
+        D.hfLp += (y - D.hfLp) * a5;
+        D.hfLpR += (yr - D.hfLpR) * a5;
+        float hi = y - D.hfLp, hiR = yr - D.hfLpR;
+        float hiPk = maxf(std::fabs(hi), std::fabs(hiR));
         D.hfEnv = hiPk > D.hfEnv ? D.hfEnv + (hiPk - D.hfEnv) * 0.05f : D.hfEnv * 0.9997f;
         float hiG = D.hfEnv > 0.35f ? 0.35f / D.hfEnv : 1.0f;
-        x = lo + hi * hiG;
+        x = D.hfLp + hi * hiG;
+        xr = D.hfLpR + hiR * hiG;
         const float ceil = 0.7079f;
-        float pk = std::fabs(x);
+        float pk = maxf(std::fabs(x), std::fabs(xr));
         float want = pk * D.lim > ceil ? ceil / pk : 1.0f;
         D.lim = want < D.lim ? want : D.lim + (1.0f - D.lim) * 0.0004f;
-        L[i] = R[i] = clampf(x * D.lim, -ceil, ceil);
+        L[i] = clampf(x * D.lim, -ceil, ceil);
+        R[i] = clampf(xr * D.lim, -ceil, ceil);
         D.meter = maxf(D.meter * 0.9995f, pk);
         if (pk > 1e-4f) loud = true;
     }
