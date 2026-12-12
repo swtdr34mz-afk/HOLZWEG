@@ -24,6 +24,22 @@ inline float deg(float d) { return d * PI / 180.0f; }
 constexpr float CHEEK = 36, IW = 2032, PH = 860;
 inline float X(float u) { return CHEEK + u * IW; }
 inline float Y(float v) { return v * PH; }
+/* the light at a point of the panel: the room's dimness there (as paintBackground lays it over the panel), the
+ * lamp's direction (it hangs up to the left of the instrument) and how far it is */
+inline mknob::Light lightAt(float x, float y)
+{
+    mknob::Light l;
+    const float cx = X(0.36f), cy = Y(0.42f), rad = std::hypot(X(1.02f) - cx, Y(1.1f) - cy);
+    const float t = std::hypot(x - cx, y - cy) / rad;
+    const float v = t < 0.45f ? 0.08f * t / 0.45f : 0.08f + (0.55f - 0.08f) * juce::jmin(1.0f, (t - 0.45f) / 0.55f);
+    const float top = y < Y(0.16f) ? 0.22f * (1.0f - y / Y(0.16f)) : 0.0f;
+    const float bot = y > Y(0.86f) ? 0.25f * (y - Y(0.86f)) / (PH - Y(0.86f)) : 0.0f;
+    l.dark = 1.0f - (1.0f - v) * (1.0f - top) * (1.0f - bot);
+    const float lampX = X(-0.15f), lampY = -700.0f, dx = lampX - x, dy = lampY - y;
+    l.lamp = std::atan2(dx, -dy);
+    l.dist = juce::jlimit(0.6f, 1.6f, std::hypot(dx, dy) / (PH * 1.4f));
+    return l;
+}
 /* the sizes: the big knobs' skirt, the small knobs, the jacks' nuts, the keys, the bit lights */
 constexpr float DB = 110, DS = 40;
 /* the patch bay's grid as printed: (in: index into In, out: -1 - index into Out) */
@@ -158,8 +174,10 @@ public:
     void paint(juce::Graphics &g) override
     {
         auto c = getLocalBounds().toFloat().getCentre();
-        if (d > 60.0f) mknob::drawBig(g, c, d, angleNow(), (juce::uint32)seed);
-        else mknob::drawSmall(g, c, d, angleNow(), (juce::uint32)seed);
+        const auto at = getBoundsInParent().toFloat().getCentre();          /* (where it stands on the panel) */
+        const auto light = lightAt(at.x, at.y);
+        if (d > 60.0f) mknob::drawBig(g, c, d, angleNow(), (juce::uint32)seed, light);
+        else mknob::drawSmall(g, c, d, angleNow(), (juce::uint32)seed, light);
     }
     void poll() override
     {
@@ -341,6 +359,9 @@ public:
         }
         g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), r.getCentreX(), r.getCentreY(), Colours::transparentWhite, r.getRight(), r.getCentreY(), true));
         g.fillEllipse(r.reduced(r.getWidth() * 0.2f));
+        const auto L = lightAt((float)getX() + r.getCentreX(), (float)getY() + r.getCentreY());
+        g.setColour(Colours::black.withAlpha(jlimit(0.0f, 0.8f, L.dark)));
+        g.fillEllipse(r.expanded(0.5f));
     }
     juce::Colour colour{0xff1d1e20};
     void poll() override {}
@@ -531,7 +552,10 @@ public:
         }
         hex.closeSubPath();
         hex = hex.createPathWithRoundedCorners(4.5f);
-        DropShadow(Colour(0xd0000000), 9, {2, 5}).drawForPath(g, hex);
+        const auto L = lightAt((float)getX() + c.x, (float)getY() + c.y);
+        const float lx = std::sin(L.lamp), ly = -std::cos(L.lamp), k = 3.0f + 3.0f * L.dist;
+        DropShadow(Colour(0xc8000000), 9, {(int)std::lround(-lx * k), (int)std::lround(-ly * k)}).drawForPath(g, hex);
+        DropShadow(Colour(0xe0000000), 2, {0, 1}).drawForPath(g, hex);
         /* the nut: satin chrome, a broad reflection of the room top left, darker toward the bottom right */
         g.setGradientFill(ColourGradient(grey(168, 4), c.x - R * 0.7f, c.y - R * 0.8f, grey(70, 2), c.x + R * 0.8f, c.y + R * 0.8f, false));
         g.fillPath(hex);
@@ -585,6 +609,9 @@ public:
         g.fillEllipse(Rectangle<float>(2 * rh, 2 * rh).withCentre(c));
         g.setColour(Colour(0xff2c2c2c));
         g.drawEllipse(Rectangle<float>(rh * 1.1f, rh * 1.1f).withCentre(c.translated(0.8f, 1.6f)), 0.9f);
+        /* the room's dimness where it sits, as on the panel round it */
+        g.setColour(Colours::black.withAlpha(jlimit(0.0f, 0.8f, L.dark)));
+        g.fillPath(hex);
         /* dust settled at the nut's foot */
         for (int i = 0, n = 1 + rr.nextInt(3); i < n; i++) {
             float a = rr.nextFloat() * 6.28f, q = R * (0.75f + 0.2f * rr.nextFloat());

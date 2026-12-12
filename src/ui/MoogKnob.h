@@ -12,6 +12,12 @@ void release();                          /* (freed with the last window) */
 /* the Labyrinth's knobs, drawn where they stand: c the centre, d the skirt's diameter, angle the pointer's (radians,
  * 0 up, clockwise). Big: a glossy black fluted skirt (it turns: its flutes and its white dot) under a big spun-
  * aluminium cap (its wedges stay with the light). Small: a glossy black dome with a white line. */
-void drawBig(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed);
-void drawSmall(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed);
+/* the light where the knob stands on the panel: lamp, the direction it comes from (radians, 0 up, clockwise); dark,
+ * how much of it the room's dimness takes away there (0: in the lamp's pool, ~0.6 in the far corner) - the same as
+ * the panel gets, so knob and panel sit in one picture */
+struct Light {
+    float lamp = -0.79f, dark = 0.0f, dist = 1.0f;   /* dist: how far from the lamp (longer shadows), 0.6..1.6 */
+};
+void drawBig(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed, const Light &l);
+void drawSmall(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed, const Light &l);
 } // namespace mknob
