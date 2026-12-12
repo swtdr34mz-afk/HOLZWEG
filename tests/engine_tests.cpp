@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <vector>
+#include <complex>
 
 using namespace hw;
 static int fails = 0;
@@ -296,6 +297,90 @@ int main()
         play(e, (int)SR * 10);
         double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         CHECK(ms < 20.0, "idle: 10 s took %.1f ms", ms);
+    }
+    /* ---- every patch input does what it should (with the knob that lets it through turned up) */
+    {
+        struct Case { int in, src; int ms; void (*setup)(Program &); };
+        auto plain = [](Program &) {};
+        const Case cases[] = {
+            {I_VCO_VOCT, O_MVCO, 600, plain},
+            {I_MVCO_SYNC, O_CLOCK, 600, [](Program &p) { p.p[P_MOD_LVL] = 600; p.p[P_MOD_FREQ] = 500; }},
+            {I_MVCO_VOCT, O_EG1, 600, [](Program &p) { p.p[P_MOD_LVL] = 600; p.p[P_MOD_FREQ] = 500; }},
+            {I_BLEND, O_MVCO, 600, [](Program &p) { p.p[P_FOLD] = 400; p.p[P_BLEND] = 500; }},
+            {I_VCW_IN, O_MVCO, 600, [](Program &p) { p.p[P_BLEND] = 0; }},
+            {I_FOLD, O_MVCO, 600, [](Program &p) { p.p[P_VCW_EG1] = 400; p.p[P_BLEND] = 0; }},
+            {I_VCW_VCA, O_MVCO, 600, [](Program &p) { p.p[P_BLEND] = 0; }},
+            {I_VCF_IN, O_MVCO, 600, plain},
+            {I_CUTOFF, O_MVCO, 600, [](Program &p) { p.p[P_VCF_EG1] = 400; }},
+            {I_VCF_VCA, O_MVCO, 600, plain},
+            {I_EG2_TRIG, O_CLOCK, 600, plain},
+            {I_TRIGGER, O_CLOCK, 600, plain},
+            {I_FLIP1, O_CLOCK, 2000, [](Program &p) { p.p[P_RUN] = 1; p.p[P_TEMPO] = 800; p.p[P_RANGE1] = 600; }},
+            {I_CLOCK1, O_MVCO, 2000, [](Program &p) { p.p[P_RUN] = 1; p.p[P_RANGE1] = 600; p.p[P_MOD_FREQ] = 600; }},
+            {I_RESET, O_CLOCK, 2000, [](Program &p) { p.p[P_RUN] = 1; p.p[P_TEMPO] = 900; p.p[P_RANGE1] = 600; }},
+        };
+        for (auto &c : cases) {
+            Program p = FACTORY[0];
+            p.p[P_EG2_DEC] = 1000;
+            p.p[P_EG1_DEC] = 800;
+            p.p[P_MOD_FREQ] = 420;
+            c.setup(p);
+            Program q = p;
+            q.cab[0] = Cable{(int8_t)c.src, (int8_t)c.in};
+            Engine a, b;
+            a.prepare(SR);
+            b.prepare(SR);
+            a.setProgram(p);
+            b.setProgram(q);
+            a.button(Engine::B_TRIGGER);
+            b.button(Engine::B_TRIGGER);
+            Run x = play(a, 48 * c.ms), y = play(b, 48 * c.ms);
+            double d = 0.0;
+            for (size_t i = 0; i < x.L.size(); i++) d += std::fabs(x.L[i] - y.L[i]);
+            CHECK(d / (double)x.L.size() > 1e-3, "patching %s into %s changes nothing", OUT_NAME[c.src], IN_NAME[c.in]);
+        }
+        /* U MIX: its inputs reach its output */
+        Engine e;
+        e.prepare(SR);
+        Program p = FACTORY[0];
+        p.cab[0] = Cable{O_MVCO, I_UMIX2};
+        e.setProgram(p);
+        play(e, 4800);
+        CHECK(e.jackLevel(O_UMIX) > 1.0f, "U MIX 2 does not reach U MIX 1+2 (%.2f V)", e.jackLevel(O_UMIX));
+    }
+    /* ---- a cable into TRIGGER plays even when nothing else does (the idle check must not swallow it) */
+    {
+        Engine e;
+        e.prepare(SR);
+        Program p = FACTORY[0];
+        p.cab[0] = Cable{O_CLOCK, I_TRIGGER};
+        e.setProgram(p);
+        play(e, (int)SR * 2);
+        Run r = play(e, (int)SR);
+        CHECK(rms(r.L, 0, r.L.size()) > 0.005f, "TRIGGER from CLOCK fell asleep");
+    }
+    /* ---- the resonance rises to a clear peak at the cutoff, the lows stay */
+    {
+        auto at = [](int res, float f) {
+            Engine e;
+            e.prepare(SR);
+            e.setFinish(false);
+            Program q = FACTORY[0];
+            q.p[P_VCO_LVL] = 0;
+            q.p[P_NOISE_LVL] = 400;
+            q.p[P_CUTOFF] = (int)(1000.0 * std::log(50.0) / std::log(1000.0));    /* 1 kHz */
+            q.p[P_RES] = res;
+            q.p[P_EG2_DEC] = 1000;
+            e.setProgram(q);
+            e.button(Engine::B_TRIGGER);
+            Run r = play(e, 20000);
+            std::complex<double> s = 0;
+            const int N = 8192;
+            for (int n = 0; n < N; n++) s += std::polar((double)r.L[r.L.size() - N + n] * (0.5 - 0.5 * std::cos(2.0 * M_PI * n / N)), -2.0 * M_PI * f * n / SR);
+            return std::abs(s);
+        };
+        CHECK(at(1000, 1000.0f) > 8.0 * at(0, 1000.0f), "resonance: no clear peak at the cutoff");
+        CHECK(at(1000, 250.0f) > 0.8 * at(0, 250.0f), "resonance eats the lows");
     }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;

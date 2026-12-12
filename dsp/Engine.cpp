@@ -41,7 +41,7 @@ struct Svf {
         x = 1.6f * softT(x * 0.625f);
         float a1 = 1.0f / (1.0f + g * (g + k));
         float v1 = a1 * (s1 + g * (x - s2));
-        v1 = 1.4f * softT(v1 * (1.0f / 1.4f));          /* the integrator's swing: no runaway */
+        v1 = 3.2f * softT(v1 * (1.0f / 3.2f));          /* the integrator's swing: room for the resonance, no runaway */
         float v2 = s2 + g * v1;
         s1 = flushDn(2.0f * v1 - s1);
         s2 = flushDn(2.0f * v2 - s2);
@@ -474,7 +474,8 @@ void Engine::render(float *L, float *R, int n)
     Impl &D = *d;
     const float sro = D.srOS;
     /* idle: nothing sounds, nothing runs, nothing patched could wake it - no work */
-    bool vcaPatched = D.patched(I_VCW_VCA) || D.patched(I_VCF_VCA) || D.patched(I_UMIX1) || D.patched(I_UMIX2);
+    bool vcaPatched = false;                     /* (any cable: it may wake the voice by itself - TRIGGER from an LFO, a VCA held open) */
+    for (int i = 0; i < NIN; i++) vcaPatched = vcaPatched || D.patched(i);
     if (!D.wake && !D.running() && !vcaPatched && D.eg1.lvl < 1e-5f && D.eg2.lvl < 1e-5f && D.quiet > (int)sr) {
         std::fill(L, L + n, 0.0f);
         std::fill(R, R + n, 0.0f);

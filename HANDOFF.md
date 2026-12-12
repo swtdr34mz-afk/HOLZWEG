@@ -14,3 +14,12 @@
 
 ## Nächster Schritt
 - Rückmeldung von Tom abwarten.
+
+## Prüfung 12.12.2026 (vor dem Release)
+- Prüfstand `/home/claude/audit/audit*.cpp` (nicht im Repo), Ergebnisse jetzt als Tests in `tests/engine_tests.cpp`:
+  jede Patchbuchse wirkt (mit dem Regler, der sie durchlässt), U MIX erreicht seinen Ausgang, ein Kabel in TRIGGER schläft nicht ein (Leerlauf-Fehler behoben), Resonanz mit klarer Spitze am Cutoff ohne Bassverlust (Integrator-Sättigung 1.4 → 3.2).
+- Knackser: alle Regler schnell hin und her gemessen, kein Sprung über dem Normalwert; ORDER-Umschaltung ohne Knack.
+- Aliasing Wavefolder bei 1,5 kHz und Fold max: −42 dB.
+- Speichern: `HOLZWEG_MUTATE=1 HolzwegShot` prüft Regler, Sequenzen, BUFFER und Kabel nach Speichern/Laden („state round trip: ok“).
+- GUI-Last: Schatten der Regler zwischengespeichert, ein Regler 3,7 → 0,4 ms; Kabelziehen zeichnet nur noch den Kabelbereich neu.
+- Offen: echter Test in FL Studio/Windows und auf dem Mac (hier nur Linux).

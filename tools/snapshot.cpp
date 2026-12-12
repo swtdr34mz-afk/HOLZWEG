@@ -7,6 +7,7 @@
  *   HolzwegShot out.png [scale] [program] [display page] [line] */
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cstring>
 #include "SwtdWelcome.h"
 
 int main(int argc, char **argv)
@@ -24,6 +25,7 @@ int main(int argc, char **argv)
         proc.prepareToPlay(48000.0, 512);
         juce::AudioBuffer<float> buf(2, 512);
         float peak = 0.0f;
+        if (std::getenv("HOLZWEG_MUTATE")) { proc.setValue(hw::P_RUN, 1); proc.setValue(hw::P_CORRUPT1, 1000); proc.setValue(hw::P_TEMPO, 900); }
         for (int b = 0; b < 200; b++) {
             juce::MidiBuffer m;
             if (b == 2)
@@ -40,6 +42,17 @@ int main(int argc, char **argv)
         proc.getStateInformation(st);
         proc.setStateInformation(st.getData(), (int)st.getSize());
         std::printf("processed: peak %.3f, state %d bytes\n", peak, (int)st.getSize());
+        {   /* the saved state keeps the sequences and the cables: write, read back into a fresh instance, compare */
+            HolzwegProcessor q;
+            q.setStateInformation(st.getData(), (int)st.getSize());
+            auto a = proc.currentProgram(), b = q.currentProgram();
+            auto ca = proc.cables(), cb = q.cables();
+            bool same = std::memcmp(&a.seq, &b.seq, sizeof a.seq) == 0 && std::memcmp(&a.buf, &b.buf, sizeof a.buf) == 0;
+            for (size_t i = 0; i < ca.size(); i++) same = same && ca[i].out == cb[i].out && ca[i].in == cb[i].in;
+            for (int i = 0; i < hw::NPARAM; i++) same = same && a.p[i] == b.p[i];
+            std::printf("state round trip (knobs, sequences, buffer, cables): %s\n", same ? "ok" : "FAIL");
+            if (!same) return 1;
+        }
     }
     welcome::seen("HOLZWEG");   /* (the picture: the panel, not the welcome card) */
     if (auto *v = std::getenv("HOLZWEG_VIEW")) proc.uiView = std::atoi(v);

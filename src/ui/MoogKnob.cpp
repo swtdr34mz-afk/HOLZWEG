@@ -6,6 +6,7 @@
 #include "MoogKnob.h"
 #include <cmath>
 #include <map>
+#include <functional>
 
 using juce::Colour;
 using juce::Image;
@@ -25,6 +26,7 @@ struct Rng {
 inline juce::uint8 clamp8(float v) { return (juce::uint8)juce::jlimit(0, 255, (int)std::lround(v)); }
 std::map<long, Image> *knobCache = nullptr;
 std::map<long, Image> *capCache = nullptr;
+std::map<long, Image> *shadowCache = nullptr;
 } // namespace
 
 void release()
@@ -33,6 +35,8 @@ void release()
     knobCache = nullptr;
     delete capCache;
     capCache = nullptr;
+    delete shadowCache;
+    shadowCache = nullptr;
 }
 
 Image knob(float d, juce::uint32 variant)
@@ -205,6 +209,23 @@ Image spunCap(float dc, juce::uint32 variant)
     (*capCache)[ck] = img;
     return img;
 }
+/* a knob's shadows, rendered once per size, light and kind (the blur is the dearest part of a knob): the soft one cast
+   away from the lamp and the tight contact one; drawn centred on the knob */
+void cachedShadow(juce::Graphics &g, juce::Point<float> c, float key, const std::function<void(juce::Graphics &, juce::Point<float>)> &draw)
+{
+    if (shadowCache == nullptr) shadowCache = new std::map<long, Image>();
+    const long k = (long)std::lround(key);
+    const float S = 3.0f * 64.0f;                                 /* (the image: 192 units square, the knob in its middle) */
+    auto it = shadowCache->find(k);
+    if (it == shadowCache->end()) {
+        Image img(Image::ARGB, (int)(S * 2.0f), (int)(S * 2.0f), true);
+        juce::Graphics ig(img);
+        ig.addTransform(juce::AffineTransform::scale(2.0f));
+        draw(ig, {S * 0.5f, S * 0.5f});
+        it = shadowCache->emplace(k, img).first;
+    }
+    g.drawImage(it->second, juce::Rectangle<float>(c.x - S * 0.5f, c.y - S * 0.5f, S, S), juce::RectanglePlacement::stretchToFit);
+}
 /* the fluted skirt's outline: N rounded lobes, turned by angle */
 juce::Path flutes(juce::Point<float> c, float R, int N, float depth, float angle)
 {
@@ -237,13 +258,14 @@ void drawBig(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce
     const float lx = std::sin(LAMP), ly = -std::cos(LAMP);
     /* the shadows: a soft one cast away from the lamp, longer the farther the lamp; a tight dark one where it meets
        the panel (it stands on it, it does not float) */
-    {
+    cachedShadow(g, c, 1.0e6f + d * 1000.0f + std::round(LAMP * 20.0f) * 7.0f + std::round(L.dist * 10.0f), [&](juce::Graphics &sg, juce::Point<float> o) {
+        auto b = flutes(o, R, N, 0.075f, 0.0f);
         const float k = R * (0.14f + 0.10f * L.dist);
-        juce::Path s = body;
+        juce::Path s = b;
         s.applyTransform(juce::AffineTransform::translation(-lx * k, -ly * k));
-        juce::DropShadow(Colour(0xb8000000), (int)(R * 0.45f), {0, 0}).drawForPath(g, s);
-        juce::DropShadow(Colour(0xf0000000), 3, {(int)std::lround(-lx * 1.5f), (int)std::lround(-ly * 1.5f)}).drawForPath(g, body);
-    }
+        juce::DropShadow(Colour(0xb8000000), (int)(R * 0.45f), {0, 0}).drawForPath(sg, s);
+        juce::DropShadow(Colour(0xf0000000), 3, {(int)std::lround(-lx * 1.5f), (int)std::lround(-ly * 1.5f)}).drawForPath(sg, b);
+    });
     g.setGradientFill(juce::ColourGradient(Colour(0xff1c1d1f), c.x + lx * R * 0.6f, c.y + ly * R * 0.6f, Colour(0xff060607), c.x - lx * R * 0.6f, c.y - ly * R * 0.6f, false));
     g.fillPath(body);
     {
@@ -325,16 +347,17 @@ void drawSmall(juce::Graphics &g, juce::Point<float> c, float d, float angle, ju
     const juce::Point<float> top = c.translated(-R * 0.04f, -R * 0.20f), foot = c.translated(R * 0.10f, R * 0.34f);
     const float lx = std::sin(L.lamp), ly = -std::cos(L.lamp);
     /* the shadows: cast away from the lamp (longer far from it), and the tight dark contact where it stands */
-    {
+    cachedShadow(g, c, 2.0e6f + d * 1000.0f + std::round(L.lamp * 20.0f) * 7.0f + std::round(L.dist * 10.0f), [&](juce::Graphics &sg, juce::Point<float> o) {
+        const auto tp = o.translated(-R * 0.04f, -R * 0.20f), ft = o.translated(R * 0.10f, R * 0.34f);
         const float k = R * (0.35f + 0.30f * L.dist);
         juce::Path s;
-        s.addEllipse(foot.x - R * 1.02f - lx * k, foot.y - R * 0.84f - ly * k, R * 2.04f, R * 1.68f);
-        s.addEllipse(top.x - R - lx * k * 1.4f, top.y - R - ly * k * 1.4f, 2 * R, 2 * R);
-        juce::DropShadow(Colour(0xb0000000), (int)(R * 0.55f), {0, 0}).drawForPath(g, s);
+        s.addEllipse(ft.x - R * 1.02f - lx * k, ft.y - R * 0.84f - ly * k, R * 2.04f, R * 1.68f);
+        s.addEllipse(tp.x - R - lx * k * 1.4f, tp.y - R - ly * k * 1.4f, 2 * R, 2 * R);
+        juce::DropShadow(Colour(0xb0000000), (int)(R * 0.55f), {0, 0}).drawForPath(sg, s);
         juce::Path f;
-        f.addEllipse(foot.x - R * 1.13f, foot.y - R * 0.86f, R * 2.26f, R * 1.72f);
-        juce::DropShadow(Colour(0xf0000000), 3, {(int)std::lround(-lx * 1.2f), (int)std::lround(-ly * 1.2f) + 1}).drawForPath(g, f);
-    }
+        f.addEllipse(ft.x - R * 1.13f, ft.y - R * 0.86f, R * 2.26f, R * 1.72f);
+        juce::DropShadow(Colour(0xf0000000), 3, {(int)std::lround(-lx * 1.2f), (int)std::lround(-ly * 1.2f) + 1}).drawForPath(sg, f);
+    });
     /* the washer at its foot: a thin ring, a hair of light along its edge */
     {
         juce::Rectangle<float> w(foot.x - R * 1.13f, foot.y - R * 0.86f, R * 2.26f, R * 1.72f);

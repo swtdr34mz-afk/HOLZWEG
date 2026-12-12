@@ -920,8 +920,15 @@ void Panel::cableDown(bool out, int index)
 void Panel::cableDrag(juce::Point<float> p)
 {
     if (dragOut < 0 && dragIn < 0) return;
+    /* only where the cable in hand was and is now (the whole panel each mouse move would cost the GUI dearly) */
+    auto area = [this](juce::Point<float> at) {
+        auto a = dragOut >= 0 ? jackCentre(true, dragOut) : jackCentre(false, dragIn);
+        const float sag = 50.0f + 0.28f * a.getDistanceFrom(at);
+        return juce::Rectangle<float>(a, at).withBottom(juce::jmax(a.y, at.y) + sag).expanded(30.0f);
+    };
+    auto r = area(dragAt).getUnion(area(p));
     dragAt = p;
-    repaint();
+    repaint(r.toNearestInt());
 }
 
 void Panel::cableUp(juce::Point<float> p)
