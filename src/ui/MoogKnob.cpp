@@ -13,7 +13,8 @@ using juce::Image;
 namespace mknob {
 namespace {
 constexpr float PI = 3.14159265f;
-constexpr float LIGHT = -2.36f;          /* the light's direction (radians, 0 = up, clockwise): the top left */
+constexpr float LIGHT = -2.36f;          /* (KONSEQUENT 73's light for its cap's wedges) */
+constexpr float LAMP = -0.79f;           /* the lamp, as on HOLZWEG's panel: top left (radians, 0 up, clockwise) */
 struct Rng {
     juce::uint32 s;
     explicit Rng(juce::uint32 seed) : s(seed | 1u) {}
@@ -151,21 +152,28 @@ Image spunCap(float dc, juce::uint32 variant)
     auto tint = [&](float r, float gg, float bb) { return Colour(clamp8(r * bright * (1.0f + warm)), clamp8(gg * bright), clamp8(bb * bright * (1.0f - warm))); };
     g.setGradientFill(juce::ColourGradient(tint(214, 216, 218), cap.getX(), cap.getY(), tint(150, 153, 156), cap.getRight(), cap.getBottom(), false));
     g.fillEllipse(cap);
+    /* conical spun grain, as the photo from above: two opposite quarters bright, two dark, soft between them, fine
+       radial streaks through all of it */
     Rng rng(variant * 31u + 7u);
-    for (float r = rc; r > 0.5f; r -= 0.3f) {
-        float v = rng.bi();
-        g.setColour(v > 0 ? Colour(0xffffffff).withAlpha(0.06f * v) : Colour(0xff000000).withAlpha(-0.07f * v));
-        g.drawEllipse(cx - r, cy - r, 2 * r, 2 * r, 0.3f);
-    }
-    for (int i = 0; i < 180; i++) {
-        float a0 = 2.0f * PI * (float)i / 180.0f, a1 = a0 + 2.0f * PI / 180.0f + 0.004f;
-        float c = std::cos(a0 + PI / 180.0f - LIGHT + wedge), s = std::sin(a0 + PI / 180.0f - LIGHT + wedge);
-        float hi = std::pow(std::abs(c), 7.0f), lo = std::pow(std::abs(s), 5.0f);
+    const float a0 = LIGHT + wedge;
+    for (int i = 0; i < 720; i++) {
+        float t0 = 2.0f * PI * (float)i / 720.0f, t1 = t0 + 2.0f * PI / 720.0f + 0.003f;
+        float q = std::cos(2.0f * (t0 - a0));
+        float lit = 0.5f + 0.5f * q;
+        lit = lit * lit * (3.0f - 2.0f * lit);
+        lit = lit * lit * (3.0f - 2.0f * lit);
+        float streak = rng.bi() * 0.06f;
+        float v = juce::jlimit(0.0f, 1.0f, 0.06f + 0.92f * lit + streak);
         juce::Path w;
-        w.addPieSegment(cap, a0, a1, 0.0f);
-        if (hi > 0.01f) { g.setColour(Colour(0xffffffff).withAlpha(0.62f * hi)); g.fillPath(w); }
-        if (lo > 0.01f) { g.setColour(Colour(0xff000000).withAlpha(0.22f * lo)); g.fillPath(w); }
+        w.addPieSegment(cap, t0, t1, 0.0f);
+        g.setColour(tint(96.0f + 152.0f * v, 99.0f + 151.0f * v, 103.0f + 150.0f * v));
+        g.fillPath(w);
     }
+    /* the centre where the cone's grain meets: a hair brighter, a soft falloff to the rim */
+    g.setGradientFill(juce::ColourGradient(Colour(0x18ffffff), cx, cy, Colour(0x00ffffff), cx + rc * 0.3f, cy, true));
+    g.fillEllipse(cap.reduced(rc * 0.7f));
+    g.setGradientFill(juce::ColourGradient(Colour(0x00000000), cx, cy, Colour(0x28000000), cx + rc, cy, true));
+    g.fillEllipse(cap);
     g.setGradientFill(juce::ColourGradient(Colour(0xe0ffffff), cap.getX(), cap.getY(), Colour(0x90000000), cap.getRight(), cap.getBottom(), false));
     g.drawEllipse(cap.reduced(0.4f), 1.0f);
     {
@@ -215,64 +223,58 @@ juce::Path flutes(juce::Point<float> c, float R, int N, float depth, float angle
 
 void drawBig(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed)
 {
+    /* seen from above, as the photo: a black ring with ten soft scallops round a big spun cap, a white dot on the ring */
     const float R = d * 0.5f;
     Rng rv(seed * 2246822519u + 3u);
-    const int N = 7;
+    const int N = 10;
     auto body = flutes(c, R, N, 0.075f, angle);
-    /* the shadow on the panel (round: the light comes from above) */
-    juce::DropShadow(Colour(0xc0000000), (int)(R * 0.35f), {0, (int)(R * 0.12f) + 2}).drawForPath(g, body);
-    /* glossy black plastic: dark, a faint lift toward the top left */
-    g.setGradientFill(juce::ColourGradient(Colour(0xff26272a), c.x - R * 0.5f, c.y - R * 0.6f, Colour(0xff050506), c.x + R * 0.6f, c.y + R * 0.7f, false));
+    juce::DropShadow(Colour(0xc8000000), (int)(R * 0.42f), {-(int)(R * 0.08f), (int)(R * 0.16f) + 2}).drawForPath(g, body);
+    /* glossy black: almost flat from above, the lamp's sheen along the top left of the ring */
+    g.setGradientFill(juce::ColourGradient(Colour(0xff1c1d1f), c.x - R * 0.6f, c.y - R * 0.6f, Colour(0xff060607), c.x + R * 0.6f, c.y + R * 0.6f, false));
     g.fillPath(body);
     {
         juce::Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(body);
-        /* each flute: its crest catches the lamp as it faces it, its valley stays dark */
+        /* each scallop's crest a faint lighter edge where it faces the lamp */
         for (int i = 0; i < N; i++) {
             float a = angle + 2.0f * PI * (float)i / (float)N;
-            float face = 0.5f + 0.5f * std::cos(a - LIGHT);
-            juce::Point<float> q(c.x + R * 0.86f * std::sin(a), c.y - R * 0.86f * std::cos(a));
-            float w = R * 0.30f;
-            g.setGradientFill(juce::ColourGradient(Colour(0xffffffff).withAlpha(0.05f + 0.32f * face * face), q.x, q.y,
-                                                   Colour(0x00ffffff), q.x + w, q.y, true));
+            float face = 0.5f + 0.5f * std::cos(a - LAMP);
+            juce::Point<float> q(c.x + R * 0.94f * std::sin(a), c.y - R * 0.94f * std::cos(a));
+            float w = R * 0.16f;
+            g.setGradientFill(juce::ColourGradient(Colour(0xffffffff).withAlpha(0.05f + 0.40f * face * face * face), q.x, q.y, Colour(0x00ffffff), q.x + w, q.y, true));
             g.fillEllipse(q.x - w, q.y - w, 2 * w, 2 * w);
-            float b = a + PI / (float)N;
-            juce::Point<float> v(c.x + R * 0.9f * std::sin(b), c.y - R * 0.9f * std::cos(b));
-            g.setGradientFill(juce::ColourGradient(Colour(0x90000000), v.x, v.y, Colour(0x00000000), v.x + R * 0.22f, v.y, true));
-            g.fillEllipse(v.x - R * 0.22f, v.y - R * 0.22f, R * 0.44f, R * 0.44f);
         }
-        /* the gloss: the lamp's soft reflection on the cone, top left, and a thin bright edge */
-        g.setGradientFill(juce::ColourGradient(Colour(0x55ffffff), c.x - R * 0.62f, c.y - R * 0.58f, Colour(0x00ffffff), c.x - R * 0.2f, c.y - R * 0.1f, true));
-        g.fillEllipse(c.x - R * 0.98f, c.y - R * 0.98f, R * 0.9f, R * 0.9f);
-        g.setGradientFill(juce::ColourGradient(Colour(0x30ffffff), c.x + R * 0.5f, c.y + R * 0.55f, Colour(0x00ffffff), c.x + R * 0.75f, c.y + R * 0.8f, true));
-        g.fillEllipse(c.x + R * 0.25f, c.y + R * 0.3f, R * 0.6f, R * 0.5f);
-    }
-    g.setGradientFill(juce::ColourGradient(Colour(0x70ffffff), c.x - R, c.y - R, Colour(0x08ffffff), c.x + R * 0.4f, c.y + R * 0.4f, false));
-    g.strokePath(body, juce::PathStrokeType(0.9f));
-    /* use: a few scuffs and dust on the skirt, turning with it */
-    {
-        juce::Graphics::ScopedSaveState ss(g);
-        g.reduceClipRegion(body);
-        for (int i = 0, n = 2 + (int)(rv.next() * 4.0f); i < n; i++) {
-            float a = angle + rv.next() * 2.0f * PI, rr = R * (0.7f + 0.25f * rv.next()), sz = 0.2f + 0.3f * rv.next();
-            g.setColour(Colour(0xffd6d3cb).withAlpha(0.18f + 0.25f * rv.next()));
+        /* the ring's gloss: a soft band top left, the bevel down to the cap darker */
+        juce::Path band;
+        band.addCentredArc(c.x, c.y, R * 0.86f, R * 0.86f, 0.0f, LAMP - 0.8f, LAMP + 0.8f, true);
+        g.setColour(Colour(0x24ffffff));
+        g.strokePath(band, juce::PathStrokeType(R * 0.09f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setGradientFill(juce::ColourGradient(Colour(0x00000000), c.x, c.y, Colour(0x00000000), c.x + R, c.y, true));
+        for (int i = 0, n = 2 + (int)(rv.next() * 4.0f); i < n; i++) {          /* dust on the ring, turning with it */
+            float a = angle + rv.next() * 2.0f * PI, rr = R * (0.76f + 0.18f * rv.next()), sz = 0.2f + 0.3f * rv.next();
+            g.setColour(Colour(0xffd6d3cb).withAlpha(0.2f + 0.25f * rv.next()));
             g.fillEllipse(c.x + rr * std::sin(a) - sz, c.y - rr * std::cos(a) - sz, 2 * sz, 2 * sz);
         }
     }
-    /* the white dot near the skirt's edge */
-    {
-        float rr = R * 0.80f;
-        juce::Point<float> q(c.x + rr * std::sin(angle), c.y - rr * std::cos(angle));
-        g.setColour(Colour(0xfff4f3ef));
-        g.fillEllipse(q.x - R * 0.065f, q.y - R * 0.065f, R * 0.13f, R * 0.13f);
-    }
-    /* the spun cap: big, its wedges with the light (it does not turn: it is round) */
-    const float dc = d * 0.64f;
-    g.setColour(Colour(0xff030303));
-    g.fillEllipse(c.x - dc * 0.5f - 1.2f, c.y - dc * 0.5f - 0.6f, dc + 2.4f, dc + 2.4f);
+    g.setGradientFill(juce::ColourGradient(Colour(0x55ffffff), c.x - R, c.y - R, Colour(0x06ffffff), c.x + R * 0.4f, c.y + R * 0.4f, false));
+    g.strokePath(body, juce::PathStrokeType(0.9f));
+    /* the spun cap, sunk in the ring: a thin dark gap round it */
+    const float dc = d * 0.70f;
+    g.setColour(Colour(0xff020203));
+    g.fillEllipse(c.x - dc * 0.5f - 1.6f, c.y - dc * 0.5f - 1.6f, dc + 3.2f, dc + 3.2f);
     auto img = spunCap(dc, seed);
     const float s = dc + 4.0f;
     g.drawImage(img, juce::Rectangle<float>(c.x - s * 0.5f, c.y - s * 0.5f, s, s), juce::RectanglePlacement::stretchToFit);
+    /* the white dot in the ring, between the cap and the edge */
+    {
+        float rr = (dc * 0.5f + R) * 0.5f + 0.5f;
+        juce::Point<float> q(c.x + rr * std::sin(angle), c.y - rr * std::cos(angle));
+        float dr = R * 0.062f;
+        g.setColour(Colour(0xfff6f6f2));
+        g.fillEllipse(q.x - dr, q.y - dr, 2 * dr, 2 * dr);
+        g.setColour(Colour(0x40000000));
+        g.drawEllipse(q.x - dr, q.y - dr, 2 * dr, 2 * dr, 0.5f);
+    }
 }
 
 void drawSmall(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed)
