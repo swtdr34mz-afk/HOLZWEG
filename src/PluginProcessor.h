@@ -29,7 +29,16 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 6.0; }
+    /* never "done": the sequencer runs from the host's transport with no notes coming in, and hosts that
+       put a quiet plugin to sleep once its tail is over (Bitwig) would never wake it for PLAY.
+       VST3/AU/LV2: infinity (kInfiniteTail); CLAP (the extension leaves wrapperType undefined):
+       INT32_MAX samples, CLAP's "infinite" - the wrapper rounds it to an int, so no real infinity there */
+    double getTailLengthSeconds() const override
+    {
+        if (wrapperType != wrapperType_Undefined) return std::numeric_limits<double>::infinity();
+        const double sr = getSampleRate();
+        return sr > 0.0 ? 2147483647.0 / sr : 1.0e4;
+    }
 
     static constexpr int HOST_PROGRAMS = 1024;
     int getNumPrograms() override { return wrapperType == wrapperType_VST3 ? juce::jmax(HOST_PROGRAMS, programCount()) : programCount(); }

@@ -31,3 +31,6 @@
 - SPACE: no predelay (six short diffusers); right-click on SPACE: Room ROOM/HALL/SPACE (`space_room`) and Colour DARK/WARM/BRIGHT (`space_tone`), default HALL/WARM, tested.
 - GUI: keys rendered pixel by pixel (`src/ui/Keys.cpp`, BA-55 Pad material), bit LEDs each their own die/halo/tint, patch points with plug wear and their own lamp glint, spun caps each their own shine/contrast/scratches.
 - Open: homepage manual page (PR #126) still to be rebuilt with `one.sh holzweg` (content.py already has the SPACE menu line); PR #1 keeps `hold` until "raus".
+
+## 12.12.2026 night: host clock in Bitwig
+- Bug report (Discord, Linux/Bitwig, 1.0.0): host clock on, transport PLAY, the sequence does not run. Engine is fine (host clock gives steps and sound in a test harness); cause: tail 6 s, Bitwig puts a plugin to sleep when nothing comes in and the tail is over, and transport start does not wake it. Fix: infinite tail (CLAP: INT32_MAX samples). Needs a real check in Bitwig after the release.
