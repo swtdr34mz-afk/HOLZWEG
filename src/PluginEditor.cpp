@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (HOLZWEG) */
 #include "PluginEditor.h"
 #include <cstdlib>
+#include <map>
 #include "SwtdPresets.h"
 #include "PanelDialog.h"
 #include "PatchFolderIO.h"
@@ -18,21 +19,13 @@ namespace
 constexpr float PI = 3.14159265f;
 constexpr float LG = 1.0f;                      /* (the legends' print factor: one place for all of them) */
 inline float deg(float d) { return d * PI / 180.0f; }
-/* the knobs' sizes: big (ivory) and small (khaki) */
-constexpr float DB = 74, DS = 38;
-/* the walnut cheeks */
-constexpr float CHEEK = 40;
-/* the top: the oscillators' frame, the folder over the filter, BLEND / VOLUME; the two rows of knobs */
-constexpr float OSC0 = 60, OSC1 = 740, TOP0 = 40, TOP1 = 486, RY1 = 150, RY2 = 380;
-constexpr float VW0 = 756, VW1 = 1236, VWB = 248, VF0 = 756, VF1 = 1380, VFT = 268, BL0 = 1250, BL1 = 1506;
-constexpr float C1 = 835, C2 = 940, C3 = 1015, XORD = 1078, C4 = 1170, C5 = 1300, XBLEND = 1324, XVOL = 1444, XUMIX = 1440;
-/* the bottom: the sequencers' frame and the envelopes */
-constexpr float SQ0 = 60, SQ1 = 1256, BOT0 = 500, BOT1 = 800, EG0 = 1270;
-constexpr float BX[4] = {400, 480, 560, 640}, BYR[3] = {588, 668, 748};
-constexpr float LEDX0 = 840, LEDDX = 42, LEDY1 = 594, LEDY2 = 744, XCOR = 742, XRANGE = 1195;
-/* the patch bay */
-constexpr float PB0 = 1522, PB1 = 1846, PBY0 = 122, PBDY = 84;
-constexpr float PBX[4] = {1566, 1644, 1722, 1800};
+/* the panel as on the instrument (measured from its photo): inner width : height = 2.36 : 1, the walnut cheeks either
+ * side; everything placed by its fraction of the panel (u across the inner panel, v down) */
+constexpr float CHEEK = 36, IW = 2032, PH = 860;
+inline float X(float u) { return CHEEK + u * IW; }
+inline float Y(float v) { return v * PH; }
+/* the sizes: the big knobs' skirt, the small knobs, the jacks' nuts, the keys, the bit lights */
+constexpr float DB = 110, DS = 40;
 /* the patch bay's grid as printed: (in: index into In, out: -1 - index into Out) */
 const int GRID[8][4] = {
     {I_VCO_VOCT, I_MVCO_SYNC, I_MVCO_VOCT, -1 - O_VCA},
@@ -44,6 +37,55 @@ const int GRID[8][4] = {
     {I_CLOCK2, I_FLIP2, -1 - O_SEQ2CV, -1 - O_SEQ2TRIG},
     {I_MIDI, I_TRIGGER, I_RESET, -1 - O_CLOCK},
 };
+/* every knob: where it stands (measured from the instrument), big or small, its print */
+struct KnobAt {
+    int p;
+    float u, v;
+    bool big;
+    const char *name, *lo, *hi;
+    int style;          /* big: 0 a ring with a few ticks, 1 a crown of fine ticks; small: 0 plain, 1 arrow to the left, 2 at the end of an arrow */
+};
+const KnobAt KNOBS[] = {
+    {P_VCO_FREQ, 0.047f, 0.170f, true, "VCO FREQUENCY", "20Hz", "5kHz", 0},
+    {P_VCO_EG1, 0.139f, 0.187f, false, "EG1 AMT", "(-)", "(+)", 1},
+    {P_VCO_SEQ1, 0.193f, 0.187f, false, "SEQ1 AMT", "", "QTZ", 2},
+    {P_FM, 0.163f, 0.333f, false, "MOD\xe2\x86\x92VCO FM AMT", "", "", 0},
+    {P_MOD_FREQ, 0.045f, 0.468f, true, "MOD VCO FREQUENCY", "LO", "1.3kHz", 0},
+    {P_MOD_EG1, 0.137f, 0.477f, false, "EG1 AMT", "(-)", "(+)", 1},
+    {P_MOD_SEQ2, 0.191f, 0.477f, false, "SEQ2 AMT", "", "QTZ", 2},
+    {P_VCO_LVL, 0.252f, 0.146f, false, "VCO LVL", "", "", 0},
+    {P_NOISE_LVL, 0.295f, 0.240f, false, "NOISE LVL", "", "", 0},
+    {P_RING_LVL, 0.251f, 0.331f, false, "RING MOD LVL", "", "", 0},
+    {P_NOISE_TONE, 0.295f, 0.421f, false, "NOISE TONE", "", "", 0},
+    {P_MOD_LVL, 0.251f, 0.518f, false, "MOD VCO LVL", "", "", 0},
+    {P_FOLD, 0.371f, 0.170f, true, "VCW FOLD", "", "", 1},
+    {P_VCW_EG1, 0.451f, 0.182f, false, "EG1 / CV AMT", "(-)", "(+)", 1},
+    {P_VCW_SEQ1, 0.507f, 0.182f, false, "SEQ1 AMT", "", "", 2},
+    {P_BIAS, 0.589f, 0.170f, true, "VCW BIAS", "(-)", "(+)", 1},
+    {P_BLEND, 0.681f, 0.170f, true, "BLEND", "VCW", "VCF", 1},
+    {P_VOLUME, 0.770f, 0.170f, true, "VOLUME", "", "", 1},
+    {P_CUTOFF, 0.371f, 0.468f, true, "VCF CUTOFF", "20Hz", "20kHz", 1},
+    {P_VCF_EG1, 0.451f, 0.474f, false, "EG1 / CV AMT", "(-)", "(+)", 1},
+    {P_VCF_SEQ2, 0.507f, 0.474f, false, "SEQ2 AMT", "", "", 2},
+    {P_RES, 0.590f, 0.468f, true, "RESONANCE", "", "", 1},
+    {P_FMODE, 0.681f, 0.468f, true, "FILTER MODE", "LP", "BP", 1},
+    {P_UMIX1, 0.772f, 0.468f, true, "U MIX 1 LVL", "", "", 1},
+    {P_TEMPO, 0.116f, 0.775f, true, "TEMPO", "", "", 0},
+    {P_CORRUPT1, 0.356f, 0.694f, false, "CORRUPT", "", "", 0},
+    {P_CORRUPT2, 0.356f, 0.857f, false, "CORRUPT", "", "", 0},
+    {P_RANGE1, 0.588f, 0.690f, false, "SEQ1 CV RANGE", "", "", 0},
+    {P_RANGE2, 0.588f, 0.854f, false, "SEQ2 CV RANGE", "", "", 0},
+    {P_TRIGMIX, 0.686f, 0.766f, true, "EG TRIG MIX", "SEQ1", "SEQ2", 1},
+    {P_EG1_DEC, 0.768f, 0.688f, false, "EG1 DECAY", "", "", 0},
+    {P_EG2_DEC, 0.768f, 0.851f, false, "EG2 (VCA) DECAY", "", "", 0},
+};
+constexpr float U_ORDER = 0.480f, V_ORDER = 0.327f;
+/* the sequencers' keys: four columns, three rows; the bits; the patch bay */
+constexpr float BU[4] = {0.191f, 0.229f, 0.269f, 0.309f}, BV[3] = {0.696f, 0.775f, 0.860f};
+constexpr float LEDU0 = 0.402f, LEDDU = 0.0198f, LEDV1 = 0.690f, LEDV2 = 0.854f;
+constexpr float PBU[4] = {0.831f, 0.873f, 0.915f, 0.957f};
+constexpr float PBV[8] = {0.129f, 0.232f, 0.333f, 0.436f, 0.538f, 0.641f, 0.745f, 0.848f};
+
 /* the cables' colours: as patch cables come, a little faded */
 const juce::uint32 CABLE_COL[] = {0xffd2372a, 0xffe7b52c, 0xff2f6fc2, 0xff3c9a4c, 0xffe0762a, 0xffd8d4cc, 0xff8d4fb0, 0xff2a2a2c};
 
@@ -103,7 +145,7 @@ public:
     {
         bipolar = PARAMS[p].lo < 0;
     }
-    static juce::Rectangle<float> boundsAt(float x, float y, float capD) { const float s = juce::jmax(capD * 1.62f, capD + 30.0f); return juce::Rectangle<float>(s, s).withCentre({x, y}); }
+    static juce::Rectangle<float> boundsAt(float x, float y, float capD) { const float s = capD + 24.0f; return juce::Rectangle<float>(s, s).withCentre({x, y}); }
     juce::Rectangle<float> cap() const { return getLocalBounds().toFloat().withSizeKeepingCentre(d, d); }
     float angleNow() const
     {
@@ -112,23 +154,12 @@ public:
         const float t = (float)(v - PARAMS[p].lo) / (float)(PARAMS[p].hi - PARAMS[p].lo);
         return deg(-150.0f + 300.0f * t);
     }
-    /* the Moog knob (KONSEQUENT 73's): the rendered skirt and cap, the white line on the skirt where it points */
+    /* the Labyrinth's knobs: big ones fluted with a spun cap, small ones glossy domes (mknob, src/ui/MoogKnob.cpp) */
     void paint(juce::Graphics &g) override
     {
         auto c = getLocalBounds().toFloat().getCentre();
-        const float size = d + 26.0f, R = d * 0.5f, rc = R * (d > 44.0f ? 0.64f : 0.6f);
-        g.drawImage(mknob::knob(d, (juce::uint32)seed), juce::Rectangle<float>(c.x - size * 0.5f, c.y - size * 0.5f + 2.0f, size, size),
-                    juce::RectanglePlacement::stretchToFit);
-        const float a = angleNow(), sx = std::sin(a), sy = -std::cos(a);
-        g.setColour(juce::Colours::black.withAlpha(0.7f));
-        g.drawLine(c.x + sx * (rc + 1.5f) + 0.6f, c.y + sy * (rc + 1.5f) + 0.8f, c.x + sx * (R - 1.0f) + 0.6f, c.y + sy * (R - 1.0f) + 0.8f, d > 44.0f ? 3.0f : 2.6f);
-        /* the pointer's paint: not every one as fresh (a little worn, a shade warmer) */
-        juce::uint32 v = (juce::uint32)seed * 2654435761u;
-        float wear = (float)((v >> 8) & 255) / 255.0f;
-        g.setColour(juce::Colour(0xfff7f7f5).interpolatedWith(juce::Colour(0xffe9e2d2), wear * 0.6f).withAlpha(0.86f + 0.14f * (1.0f - wear)));
-        g.drawLine(c.x + sx * (rc + 1.5f), c.y + sy * (rc + 1.5f), c.x + sx * (R - 1.0f), c.y + sy * (R - 1.0f), d > 44.0f ? 2.6f : 2.1f);
-        g.setColour(juce::Colour(0x55000000));
-        g.fillEllipse(c.x + sx * (rc - 3.2f) - 1.3f, c.y + sy * (rc - 3.2f) - 1.3f, 2.6f, 2.6f);
+        if (d > 60.0f) mknob::drawBig(g, c, d, angleNow(), (juce::uint32)seed);
+        else mknob::drawSmall(g, c, d, angleNow(), (juce::uint32)seed);
     }
     void poll() override
     {
@@ -288,10 +319,30 @@ class Cap : public juce::Component, public Panel::Live
 public:
     Cap(std::function<void(bool)> press, std::function<bool()> lit = {}) : onPress(std::move(press)), isLit(std::move(lit)) {}
     static constexpr float D = 26;
+    /* a round rubber key in its colour: matte, a soft dome, its shadow; pressed it sinks and darkens */
     void paint(juce::Graphics &g) override
     {
-        rvart::roundCap(g, getLocalBounds().toFloat().withSizeKeepingCentre(D, D), seed, down);
+        using namespace juce;
+        auto r = getLocalBounds().toFloat().reduced(7.0f);
+        if (down) r = r.reduced(0.8f).translated(0.0f, 0.8f);
+        g.setColour(Colours::black.withAlpha(0.55f));
+        g.fillEllipse(r.translated(0.8f, 2.4f).expanded(1.5f));
+        Colour b = down ? colour.darker(0.25f) : colour;
+        g.setGradientFill(ColourGradient(b.brighter(0.35f), r.getX() + r.getWidth() * 0.3f, r.getY() + r.getHeight() * 0.25f,
+                                         b.darker(0.45f), r.getRight(), r.getBottom(), true));
+        g.fillEllipse(r);
+        g.setColour(Colours::white.withAlpha(0.10f));
+        g.drawEllipse(r.reduced(0.6f), 1.0f);
+        Random rr(seed);
+        for (int i = 0; i < 3; i++) {                       /* grime and a thumb's polish */
+            float a = rr.nextFloat() * 6.28f, q = r.getWidth() * 0.35f * rr.nextFloat();
+            g.setColour(Colour(0xffd8d4cc).withAlpha(0.10f + 0.12f * rr.nextFloat()));
+            g.fillEllipse(Rectangle<float>(0.8f, 0.8f).withCentre(r.getCentre().translated(q * std::sin(a), q * std::cos(a))));
+        }
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), r.getCentreX(), r.getCentreY(), Colours::transparentWhite, r.getRight(), r.getCentreY(), true));
+        g.fillEllipse(r.reduced(r.getWidth() * 0.2f));
     }
+    juce::Colour colour{0xff1d1e20};
     void poll() override {}
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -459,41 +510,58 @@ class PatchJack : public juce::Component
 {
 public:
     PatchJack(Panel &pn, bool isOut, int idx) : panel(pn), out(isOut), index(idx) {}
-    static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(48, 48).withCentre({x, y}); }
+    static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(66, 66).withCentre({x, y}); }
+    /* a 3.5 mm jack as on the instrument: a bright chrome hex nut (a corner up), its threaded collar, the dark hole */
     void paint(juce::Graphics &g) override
     {
         using namespace juce;
         auto c = getLocalBounds().toFloat().getCentre();
-        g.setColour(Colours::black.withAlpha(0.45f));
-        g.fillEllipse(Rectangle<float>(34.0f, 34.0f).withCentre(c.translated(1.4f, 2.2f)));
-        /* the nut: knurled at its rim, each facet its own light */
-        const float R = 15.0f;
-        for (int k = 0; k < 24; k++) {
-            float a0 = deg(15.0f * (float)k), a1 = deg(15.0f * (float)(k + 1)), am = 0.5f * (a0 + a1);
+        const float R = 27.0f;
+        Random rr(index * 31 + (out ? 7 : 3));
+        const float turn = deg((rr.nextFloat() - 0.5f) * 10.0f);       /* (no nut sits quite like the next) */
+        Path hex;
+        for (int k = 0; k < 6; k++) {
+            float a = turn + deg(60.0f * (float)k);
+            Point<float> q(c.x + R * std::sin(a), c.y - R * std::cos(a));
+            if (k == 0) hex.startNewSubPath(q); else hex.lineTo(q);
+        }
+        hex.closeSubPath();
+        DropShadow(Colour(0xb0000000), 7, {1, 4}).drawForPath(g, hex);
+        /* the six faces: flat chrome, each mirroring the room by its angle */
+        for (int k = 0; k < 6; k++) {
+            float a0 = turn + deg(60.0f * (float)k), a1 = turn + deg(60.0f * (float)(k + 1)), am = 0.5f * (a0 + a1);
             Path f;
             f.startNewSubPath(c);
             f.lineTo(c.x + R * std::sin(a0), c.y - R * std::cos(a0));
             f.lineTo(c.x + R * std::sin(a1), c.y - R * std::cos(a1));
             f.closeSubPath();
-            float lit = 0.5f + 0.5f * std::cos(am - deg(-40.0f));
-            float rib = (k % 2) ? 0.85f : 1.0f;
-            Colour fc = Colour(0xff2a2c2e).interpolatedWith(Colour(0xffe8eaec), std::pow(lit, 1.7f) * rib);
-            g.setColour(fc);
+            float lit = 0.5f + 0.5f * std::cos(am - deg(-45.0f));
+            Colour fc = Colour(0xff5c5f63).interpolatedWith(Colour(0xfff3f4f5), std::pow(lit, 1.3f));
+            g.setGradientFill(ColourGradient(fc.brighter(0.2f), c.x + R * std::sin(am), c.y - R * std::cos(am), fc.darker(0.35f), c.x, c.y, false));
             g.fillPath(f);
         }
-        ColourGradient face(Colour(0xffc9ccd0), c.x - 6.0f, c.y - 8.0f, Colour(0xff55585c), c.x + 7.0f, c.y + 8.0f, false);
-        g.setGradientFill(face);
-        g.fillEllipse(Rectangle<float>(22.0f, 22.0f).withCentre(c));
+        g.setColour(Colours::white.withAlpha(0.35f));
+        g.strokePath(hex, PathStrokeType(0.8f));
+        /* the collar: a raised ring, its edge bright on top, a dark groove inside */
+        const float rc = 17.0f;
+        g.setGradientFill(ColourGradient(Colour(0xfff6f7f8), c.x - rc * 0.6f, c.y - rc * 0.8f, Colour(0xff4a4d51), c.x + rc * 0.6f, c.y + rc * 0.8f, false));
+        g.fillEllipse(Rectangle<float>(2 * rc, 2 * rc).withCentre(c));
+        g.setColour(Colour(0xff1a1b1d));
+        g.drawEllipse(Rectangle<float>(2 * rc - 5.0f, 2 * rc - 5.0f).withCentre(c), 1.4f);
+        g.setGradientFill(ColourGradient(Colour(0xff9a9da1), c.x - 8.0f, c.y - 9.0f, Colour(0xff2c2e31), c.x + 8.0f, c.y + 9.0f, false));
+        g.fillEllipse(Rectangle<float>(24.0f, 24.0f).withCentre(c));
+        /* the hole, and the contact deep inside */
         g.setColour(Colour(0xff040404));
-        g.fillEllipse(Rectangle<float>(10.0f, 10.0f).withCentre(c));
-        g.setColour(Colours::white.withAlpha(0.12f));
-        g.drawEllipse(Rectangle<float>(10.0f, 10.0f).withCentre(c.translated(0.3f, 0.6f)), 0.8f);
-        /* (the wear: a little brass showing through on the most used ones) */
-        Random rr(index * 31 + (out ? 7 : 3));
-        if (rr.nextFloat() < 0.4f) {
-            g.setColour(Colour(0xffb08a4a).withAlpha(0.18f));
+        g.fillEllipse(Rectangle<float>(17.0f, 17.0f).withCentre(c));
+        g.setColour(Colour(0xff3a3b3e));
+        g.drawEllipse(Rectangle<float>(9.0f, 9.0f).withCentre(c.translated(0.6f, 1.2f)), 1.0f);
+        g.setColour(Colours::white.withAlpha(0.10f));
+        g.drawEllipse(Rectangle<float>(17.0f, 17.0f).withCentre(c.translated(0.3f, 0.6f)), 0.8f);
+        /* use: the faces a little dulled, a speck of dust */
+        if (rr.nextFloat() < 0.5f) {
             float a = rr.nextFloat() * 6.28f;
-            g.fillEllipse(Rectangle<float>(4.0f, 3.0f).withCentre(c.translated(12.0f * std::sin(a), -12.0f * std::cos(a))));
+            g.setColour(Colour(0xff8a8478).withAlpha(0.25f));
+            g.fillEllipse(Rectangle<float>(1.2f, 1.2f).withCentre(c.translated(22.0f * std::sin(a), -22.0f * std::cos(a))));
         }
     }
     void mouseDown(const juce::MouseEvent &e) override
@@ -893,66 +961,37 @@ void Panel::paintCable(juce::Graphics &g, juce::Point<float> a, juce::Point<floa
 void Panel::build()
 {
     int seed = 1;
-    auto knob = [&](int p, float x, float y, bool big, std::vector<float> ang = {}) {
-        auto *k = add<Knob>(*this, p, big ? rvart::IVORY : rvart::KHAKI, big ? DB : DS, std::move(ang));
-        k->setBounds(Knob::boundsAt(x, y, big ? DB : DS).toNearestInt());
-        k->seed = seed++ * 7919 + (int)x * 3 + (int)y;
+    auto knob = [&](int p, float u, float v, bool big) {
+        auto *k = add<Knob>(*this, p, rvart::BLACK, big ? DB : DS);
+        k->setBounds(Knob::boundsAt(X(u), Y(v), big ? DB : DS).toNearestInt());
+        k->seed = seed++ * 7919 + (int)(u * 1000.0f) * 3 + (int)(v * 1000.0f);
         return k;
-    };
-    auto slide = [&](int p, float x, float y, bool across, std::vector<int> vals) {
-        auto *s = add<Slide>(*this, p, across, std::move(vals));
-        s->setBounds(Slide::boundsAt(x, y, across).toNearestInt());
-        return s;
     };
     auto led = [&](float x, float y, std::function<float()> f) {
         auto *l = add<Led>(std::move(f));
         l->setBounds(Led::boundsAt(x, y).toNearestInt());
     };
-    auto cap = [&](float x, float y, float d, const juce::String &label, std::function<void(bool)> f) {
+    auto cap = [&](float u, float v, float d, const juce::String &label, juce::uint32 colour, std::function<void(bool)> f) {
         auto *c = add<Cap>(std::move(f));
-        c->setBounds(juce::Rectangle<float>(d + 14, d + 14).withCentre({x, y}).toNearestInt());
+        c->setBounds(juce::Rectangle<float>(d + 14, d + 14).withCentre({X(u), Y(v)}).toNearestInt());
         c->label = label;
+        c->colour = juce::Colour(colour);
         c->seed = 300 + seed++;
         return c;
     };
-    /* the oscillators and the mixer */
-    knob(P_VCO_FREQ, 165, RY1, true);
-    knob(P_VCO_EG1, 300, RY1, false);
-    knob(P_VCO_SEQ1, 400, RY1, false);
-    knob(P_FM, 350, 268, false);
-    knob(P_MOD_FREQ, 165, RY2, true);
-    knob(P_MOD_EG1, 300, RY2, false);
-    knob(P_MOD_SEQ2, 400, RY2, false);
-    knob(P_VCO_LVL, 530, 140, false);
-    knob(P_RING_LVL, 530, 268, false);
-    knob(P_MOD_LVL, 530, 396, false);
-    knob(P_NOISE_LVL, 655, 200, false);
-    knob(P_NOISE_TONE, 655, 336, false);
-    /* the wave folder, the filter, ORDER */
-    knob(P_FOLD, C1, RY1, true);
-    knob(P_VCW_EG1, C2, RY1, false);
-    knob(P_VCW_SEQ1, C3, RY1, false);
-    knob(P_BIAS, C4, RY1, true);
-    slide(P_ORDER, XORD, 258, false, {OR_VCW_VCF, OR_PARALLEL, OR_VCF_VCW});
-    knob(P_CUTOFF, C1, RY2, true);
-    knob(P_VCF_EG1, C2, RY2, false);
-    knob(P_VCF_SEQ2, C3, RY2, false);
-    knob(P_RES, C4, RY2, true);
-    knob(P_FMODE, C5, RY2, true);
-    knob(P_BLEND, XBLEND, RY1, true);
-    knob(P_VOLUME, XVOL, RY1, true);
-    knob(P_UMIX1, XUMIX, RY2, true);
-    /* the sequencers: TRIGGER, RUN / STOP, TEMPO, the keys */
-    cap(118, 588, 40, "TRIGGER", [this](bool down) { if (down) proc.button(Engine::B_TRIGGER); });
-    cap(118, 728, 40, "RUN-STOP", [this](bool down) {
+    for (auto &k : KNOBS) knob(k.p, k.u, k.v, k.big);
+    {
+        auto *s = add<Slide>(*this, P_ORDER, false, std::vector<int>{OR_VCW_VCF, OR_PARALLEL, OR_VCF_VCW});
+        s->setBounds(Slide::boundsAt(X(U_ORDER), Y(V_ORDER), false).toNearestInt());
+    }
+    /* the sequencers' keys */
+    cap(0.053f, 0.696f, 46, "TRIGGER", 0xff4e5054, [this](bool down) { if (down) proc.button(Engine::B_TRIGGER); });
+    cap(0.053f, 0.860f, 46, "RUN-STOP", 0xffd3302a, [this](bool down) {
         if (!down) return;
         if (proc.value(P_CLOCK) != CK_INT) { say("Host clock: the DAW's transport runs it"); return; }
         proc.setValue(P_RUN, proc.value(P_RUN) ? 0 : 1);
     });
-    led(82, 728, [this] { return proc.led[3].load(); });
-    knob(P_TEMPO, 268, 668, true);
-    led(330, 604, [this] { return proc.led[0].load(); });
-    auto key = [&](float x, float y, const juce::String &l, std::function<void(bool)> f) { return cap(x, y, 26, l, std::move(f)); };
+    led(X(0.025f), Y(0.797f), [this] { return proc.led[3].load(); });
     struct Hold : juce::Timer {
         std::function<void()> fire;
         void timerCallback() override { stopTimer(); if (fire) fire(); }
@@ -960,7 +999,11 @@ void Panel::build()
     auto *hold = new Hold();
     holdTimer.reset(hold);
     hold->fire = [this] { proc.button(Engine::B_BUFFER_SAVE); showOverlay(4, 700); say("BUFFER saved"); };
-    auto *bufKey = key(BX[0], BYR[0], "BUFFER", [hold](bool down) { if (down) hold->startTimer(1000); else hold->stopTimer(); });
+    auto key = [&](int col, int row, const juce::String &l, juce::uint32 colour, std::function<void(bool)> f) {
+        return cap(BU[col], BV[row], 18, l, colour, std::move(f));
+    };
+    const juce::uint32 BLK = 0xff1a1b1d, BLUE = 0xff1f7fc4, RED = 0xffc8352c, TEAL = 0xff137a6a;
+    auto *bufKey = key(0, 0, "BUFFER", BLK, [hold](bool down) { if (down) hold->startTimer(1000); else hold->stopTimer(); });
     bufKey->menu = [this] {
         juce::PopupMenu m;
         m.addItem(1, "Save the sequences (hold 1 s)");
@@ -975,8 +1018,8 @@ void Panel::build()
         });
     };
     for (int s = 0; s < 2; s++) {
-        const float y = BYR[s ? 2 : 0];
-        auto *ln = key(BX[1], y, "LENGTH", [this, s](bool down) {
+        const int row = s ? 2 : 0;
+        auto *ln = key(1, row, "LENGTH", BLUE, [this, s](bool down) {
             if (!down) return;
             proc.button(Engine::B_LEN, s);
             showOverlay(2 + s);
@@ -995,7 +1038,7 @@ void Panel::build()
                 if (r == 3) { P.setValue(P_CLOCK, juce::jmax(0, P.value(P_CLOCK) - 1)); self->touch(P_CLOCK); }
             });
         };
-        auto *sh = key(BX[2], y, "BIT SHIFT", [this, s](bool down) { if (down) proc.button(Engine::B_SHIFT, s); });
+        auto *sh = key(2, row, "BIT SHIFT", RED, [this, s](bool down) { if (down) proc.button(Engine::B_SHIFT, s); });
         sh->menu = [this, s] {
             juce::PopupMenu m;
             m.addItem(1, "Rotate back to the start (BIT SHIFT + RESET)");
@@ -1014,27 +1057,18 @@ void Panel::build()
                 if (r == 5) P.button(Engine::B_CHAIN_OFS_RESET, s);
             });
         };
-        key(BX[3], y, "BIT FLIP", [this, s](bool down) { if (down) proc.button(Engine::B_FLIP, s); });
+        key(3, row, "BIT FLIP", TEAL, [this, s](bool down) { if (down) proc.button(Engine::B_FLIP, s); });
     }
-    key(BX[0], BYR[1], "RESET", [this](bool down) { if (down) proc.button(Engine::B_RESET); });
-    key(BX[1], BYR[1], "CHAIN SEQ", [this](bool down) { if (down) { proc.setValue(P_CHAIN, proc.value(P_CHAIN) ? 0 : 1); touch(P_CHAIN); } });
-    led(BX[2], BYR[1], [this] { return proc.value(P_CHAIN) ? 1.0f : 0.0f; });
-    key(BX[0], BYR[2], "ADVANCE", [this](bool down) { if (down) proc.button(Engine::B_ADVANCE); });
-    /* the bits, CORRUPT, CV RANGE */
-    knob(P_CORRUPT1, XCOR, LEDY1, false);
-    knob(P_CORRUPT2, XCOR, LEDY2, false);
+    key(0, 1, "RESET", BLK, [this](bool down) { if (down) proc.button(Engine::B_RESET); });
+    key(1, 1, "CHAIN SEQ", BLK, [this](bool down) { if (down) { proc.setValue(P_CHAIN, proc.value(P_CHAIN) ? 0 : 1); touch(P_CHAIN); } });
+    led(X(BU[2]), Y(BV[1]), [this] { return proc.value(P_CHAIN) ? 1.0f : 0.0f; });
+    key(0, 2, "ADVANCE", BLK, [this](bool down) { if (down) proc.button(Engine::B_ADVANCE); });
+    led(X(0.141f), Y(0.655f), [this] { return proc.led[0].load(); });     /* (the clock, by TEMPO) */
     for (int c = 0; c < 16; c++) {
         auto *b = add<BitLed>(*this, c);
-        b->setBounds(BitLed::boundsAt(LEDX0 + LEDDX * (float)(c % 8), c < 8 ? LEDY1 : LEDY2).toNearestInt());
+        b->setBounds(BitLed::boundsAt(X(LEDU0 + LEDDU * (float)(c % 8)), Y(c < 8 ? LEDV1 : LEDV2)).toNearestInt());
     }
-    knob(P_RANGE1, XRANGE, LEDY1, false);
-    knob(P_RANGE2, XRANGE, LEDY2, false);
-    /* the envelopes */
-    knob(P_TRIGMIX, 1345, 668, true);
-    knob(P_EG1_DEC, 1458, 596, false);
-    knob(P_EG2_DEC, 1458, 744, false);
-    led(1410, 596, [this] { return proc.led[1].load(); });
-    led(1410, 744, [this] { return proc.led[2].load(); });
+    led(X(0.809f), Y(0.804f), [this] { return proc.midiLed.load(); });  /* (MIDI) */
     /* the patch bay */
     for (int r = 0; r < 8; r++)
         for (int c = 0; c < 4; c++) {
@@ -1042,25 +1076,27 @@ void Panel::build()
             const bool out = g < 0;
             const int idx = out ? -1 - g : g;
             auto *j = add<PatchJack>(*this, out, idx);
-            j->setBounds(PatchJack::boundsAt(PBX[c], PBY0 + PBDY * (float)r).toNearestInt());
+            j->setBounds(PatchJack::boundsAt(X(PBU[c]), Y(PBV[r])).toNearestInt());
             jacks.push_back({j, out, idx});
         }
-    /* under the panel: the program's window and keys, SETTINGS, PHONE */
+    /* at the bottom, where the maker's logo is: the program's window and keys, SETTINGS, PHONE */
+    const float by = Y(0.955f);
     auto *win = add<Window>(*this);
-    win->setBounds(760, 814, 400, 54);
+    win->setBounds((int)X(0.405f), (int)by - 25, 380, 50);
     auto *pv = add<TextKey>(juce::String::fromUTF8("\xe2\x97\x80"), [this] { stepProgram(-1); });
-    pv->setBounds(716, 821, 40, 40);
+    pv->setBounds((int)X(0.405f) - 44, (int)by - 20, 40, 40);
     pv->tipLabel = "PROGRAM DOWN";
+    float kx = X(0.405f) + 384.0f;
     auto *nx = add<TextKey>(juce::String::fromUTF8("\xe2\x96\xb6"), [this] { stepProgram(1); });
-    nx->setBounds(1164, 821, 40, 40);
+    nx->setBounds((int)kx, (int)by - 20, 40, 40);
     nx->tipLabel = "PROGRAM UP";
     auto *sv = add<TextKey>("SAVE", [this] { writeDialog(); });
-    sv->setBounds(1212, 821, 66, 40);
+    sv->setBounds((int)kx + 48, (int)by - 20, 66, 40);
     auto *st = add<TextKey>("SETTINGS", [] {});
-    st->setBounds(1286, 821, 100, 40);
+    st->setBounds((int)kx + 122, (int)by - 20, 100, 40);
     st->onClick = [this, st] { settingsMenu(localAreaToGlobal(st->getBounds())); };
     auto *ph = add<TextKey>("PHONE", [] {});
-    ph->setBounds(1394, 821, 80, 40);
+    ph->setBounds((int)kx + 230, (int)by - 20, 80, 40);
     ph->onClick = [this, ph] { proc.remote.showPanel(*this, ph->getBounds()); };
     phoneR = ph->getBounds().toFloat();
 }
@@ -1124,14 +1160,16 @@ int report(const Rec &R)
     return bad;
 }
 } // namespace lay
+/* the print: a narrow bold face, as on the instrument */
+inline juce::Font cfont(float size) { return font(Face::title, size).withHorizontalScale(0.80f); }
 void legend(juce::Graphics &g, const juce::String &t, float cx, float y, float size = 13.0f, float w = 120.0f,
             juce::Justification j = juce::Justification::centred)
 {
     g.setColour(col::legend);
-    g.setFont(font(Face::label, size * LG));
+    g.setFont(cfont(size * LG));
     g.drawFittedText(t, juce::Rectangle<float>(cx - w * 0.5f, y, w, size * 1.4f).toNearestInt(), j, 1, 0.82f);
     if (lay::rec) {
-        float tw = juce::jmin(w, textWidth(font(Face::label, size * LG), t)), x = cx - w * 0.5f;
+        float tw = juce::jmin(w, textWidth(cfont(size * LG), t)), x = cx - w * 0.5f;
         if (j.testFlags(juce::Justification::horizontallyCentred)) x = cx - tw * 0.5f;
         else if (j.testFlags(juce::Justification::right)) x = cx + w * 0.5f - tw;
         lay::rec->boxes.push_back({{x, y + size * 0.2f, tw, size * 1.0f}, t, false});
@@ -1214,196 +1252,198 @@ void pill(juce::Graphics &g, const juce::String &t, juce::Rectangle<float> r)
 
 namespace
 {
-/* a knob's printed scale and its name above it; ends: the names at its open ends */
-void knobPrint(juce::Graphics &g, float x, float y, bool big, bool bipolar, const juce::String &name, const juce::String &l = {},
-               const juce::String &r = {}, float nameSize = 0.0f)
+/* a big knob's scale: a thin ring with a few ticks out of it (the oscillators, TEMPO), or a crown of fine ticks with
+ * longer ones (the rest), over 300 degrees */
+void bigScale(juce::Graphics &g, float x, float y, int style)
 {
-    const float d = big ? DB : DS;
-    scale(g, x, y, d, bipolar, 150.0f, big ? 31 : 21);
-    const float ns = nameSize > 0.0f ? nameSize : (big ? 15.0f : 12.5f);
-    legend(g, name, x, y - d * 0.5f - 13.0f - ns * 1.55f, ns, big ? 170.0f : 112.0f);
-    if (l.isNotEmpty() || r.isNotEmpty()) {
-        /* the names at the scale's open ends: outside the ticks, wide enough for 1.3kHz */
-        const float sz = big ? 11.5f : 10.5f, rr = d * 0.5f + 12.6f + 19.0f, cx = 0.74f * rr, cy = 0.68f * rr;
-        if (l.isNotEmpty()) legend(g, l, x - cx - 4.0f, y + cy - 0.7f * sz, sz, 46);
-        if (r.isNotEmpty()) legend(g, r, x + cx + 4.0f, y + cy - 0.7f * sz, sz, 46);
+    const float r = DB * 0.5f;
+    g.setColour(col::legend.withAlpha(0.9f));
+    if (style == 0) {
+        const float rr = r + 18.0f;
+        juce::Path arc;
+        arc.addCentredArc(x, y, rr, rr, 0.0f, deg(-150.0f), deg(150.0f), true);
+        g.strokePath(arc, juce::PathStrokeType(1.6f));
+        for (int i = 0; i < 9; i++) {
+            float a = deg(-150.0f + 300.0f * (float)i / 8.0f);
+            g.drawLine(x + rr * std::sin(a), y - rr * std::cos(a), x + (rr + 8.0f) * std::sin(a), y - (rr + 8.0f) * std::cos(a), 1.6f);
+        }
+        if (lay::rec) lay::rec->rings.push_back({{x, y}, rr + 8.6f, 150.0f});
+    } else {
+        const int n = 41;
+        for (int i = 0; i < n; i++) {
+            float a = deg(-150.0f + 300.0f * (float)i / (float)(n - 1));
+            bool lng = i % 5 == 0;
+            float r0 = r + 9.0f, r1 = r + (lng ? 22.0f : 15.0f);
+            g.drawLine(x + r0 * std::sin(a), y - r0 * std::cos(a), x + r1 * std::sin(a), y - r1 * std::cos(a), lng ? 1.7f : 1.1f);
+        }
+        if (lay::rec) lay::rec->rings.push_back({{x, y}, r + 22.6f, 150.0f});
     }
 }
-/* a frame with its title tab in the top line (gaps: x ranges where the line is left out, for a switch across it) */
-void frame(juce::Graphics &g, juce::Rectangle<float> r, const juce::String &title, std::vector<juce::Range<float>> gapsTop = {},
-           std::vector<juce::Range<float>> gapsBottom = {})
+/* an arrow: the small knob's line to the big knob it changes, and on to the next small knob */
+void arrow(juce::Graphics &g, float x0, float x1, float y)
 {
-    const float lw = 2.0f, rad = 10.0f;
-    g.setColour(col::line);
-    auto hline = [&](float y, const std::vector<juce::Range<float>> &gaps) {
-        float x = r.getX() + rad;
-        std::vector<juce::Range<float>> gs = gaps;
-        std::sort(gs.begin(), gs.end(), [](auto a, auto b) { return a.getStart() < b.getStart(); });
-        for (auto gp : gs) {
-            lay::line(g, x, y, gp.getStart(), y, lw);
-            x = gp.getEnd();
-        }
-        lay::line(g, x, y, r.getRight() - rad, y, lw);
-    };
-    hline(r.getY(), gapsTop);
-    hline(r.getBottom(), gapsBottom);
-    lay::line(g, r.getX(), r.getY() + rad, r.getX(), r.getBottom() - rad, lw);
-    lay::line(g, r.getRight(), r.getY() + rad, r.getRight(), r.getBottom() - rad, lw);
-    juce::Path c;
-    const float x0 = r.getX(), y0 = r.getY(), x1 = r.getRight(), y1 = r.getBottom();
-    c.startNewSubPath(x0, y0 + rad); c.quadraticTo(x0, y0, x0 + rad, y0);
-    c.startNewSubPath(x1 - rad, y0); c.quadraticTo(x1, y0, x1, y0 + rad);
-    c.startNewSubPath(x0, y1 - rad); c.quadraticTo(x0, y1, x0 + rad, y1);
-    c.startNewSubPath(x1 - rad, y1); c.quadraticTo(x1, y1, x1, y1 - rad);
-    g.strokePath(c, juce::PathStrokeType(lw));
-    if (title.isNotEmpty()) {
-        auto f = font(Face::title, 17.0f);
-        const float tw = textWidth(f, title) + 18.0f;
-        auto tr = juce::Rectangle<float>(r.getX() + 18.0f, r.getY() - 11.0f, tw, 22.0f);
-        g.setColour(col::chassis);
-        g.fillRect(tr);
-        g.setColour(col::legend);
-        g.setFont(f);
-        g.drawText(title, tr, juce::Justification::centred);
-        if (lay::rec) lay::rec->boxes.push_back({tr, "tab " + title, true});
-        szoom::record(r, tr);
-    }
+    g.setColour(col::legend.withAlpha(0.85f));
+    g.drawLine(x0, y, x1, y, 1.5f);
+    juce::Path h;
+    h.addTriangle(x1, y, x1 + 9.0f, y - 4.0f, x1 + 9.0f, y + 4.0f);
+    g.fillPath(h);
 }
 /* a patch point's name: inputs printed light on the coat, outputs dark in a light box (as on the instrument) */
 void jackName(juce::Graphics &g, const juce::String &t, float cx, float y, bool out)
 {
-    auto f = font(Face::label, 11.5f * LG);
-    const float w = 76.0f;
-    auto r = juce::Rectangle<float>(cx - w * 0.5f, y, w, 15.0f);
+    auto f = cfont(14.0f * LG);
+    const float w = 84.0f;
     if (out) {
-        float tw = juce::jmin(w, textWidth(f, t) + 8.0f);
-        auto b = r.withSizeKeepingCentre(tw, 15.0f);
+        float tw = juce::jmin(w, textWidth(f, t) + 6.0f);
+        auto b = juce::Rectangle<float>(tw, 17.0f).withCentre({cx, y + 9.0f});
         g.setColour(col::legend.withAlpha(0.92f));
-        g.fillRoundedRectangle(b, 2.0f);
-        g.setColour(col::ink);
+        g.fillRect(b);
+        g.setColour(col::chassis);
         g.setFont(f);
         g.drawFittedText(t, b.toNearestInt(), juce::Justification::centred, 1, 0.8f);
         if (lay::rec) lay::rec->boxes.push_back({b, t, false});
     } else
-        legend(g, t, cx, y - 1.0f, 11.5f, w);
+        legend(g, t, cx, y - 1.0f, 14.0f, w);
 }
 } // namespace
 
 void Panel::paintBackground(juce::Graphics &g, float sc)
 {
     using namespace juce;
-    auto face = Rectangle<float>(0, 0, (float)W, (float)H);
-    drawPanelFace(g, face.withTrimmedLeft(CHEEK).withTrimmedRight(CHEEK), sc);
+    auto face = Rectangle<float>(CHEEK, 0, IW, (float)H);
+    drawPanelFace(g, face, sc);
     lay::Rec rec;
     static const bool check = std::getenv("HOLZWEG_LAYCHECK") != nullptr;
     if (check) lay::rec = &rec;
-    /* the oscillators and the mixer */
-    frame(g, {OSC0, TOP0, OSC1 - OSC0, TOP1 - TOP0}, "OSCILLATORS");
-    knobPrint(g, 165, RY1, true, false, "VCO FREQUENCY", "20Hz", "5kHz");
-    knobPrint(g, 300, RY1, false, true, "EG1 AMT", "(-)", "(+)");
-    knobPrint(g, 400, RY1, false, false, "SEQ1 AMT", "", "QTZ");
-    knobPrint(g, 350, 268, false, false, juce::String::fromUTF8("MOD\xe2\x86\x92VCO FM AMT"));
-    knobPrint(g, 165, RY2, true, false, "MOD VCO FREQUENCY", "LO", "1.3kHz");
-    knobPrint(g, 300, RY2, false, true, "EG1 AMT", "(-)", "(+)");
-    knobPrint(g, 400, RY2, false, false, "SEQ2 AMT", "", "QTZ");
-    lay::line(g, 466, TOP0 + 30, 466, TOP1 - 30, 1.2f);
-    knobPrint(g, 530, 140, false, false, "VCO LVL");
-    knobPrint(g, 530, 268, false, false, "RING MOD LVL");
-    knobPrint(g, 530, 396, false, false, "MOD VCO LVL");
-    knobPrint(g, 655, 200, false, false, "NOISE LVL");
-    knobPrint(g, 655, 336, false, false, "NOISE TONE", "DARK", "BRIGHT");
-    legend(g, "MIXER", 592, 448, 13.0f, 80);
-    /* the folder, the filter, ORDER (the switch across both frames, their lines left out for it) */
-    frame(g, {VW0, TOP0, VW1 - VW0, VWB - TOP0}, "WAVEFOLDER", {}, {{XORD - 26, XORD + 26}});
-    knobPrint(g, C1, RY1, true, false, "VCW FOLD");
-    knobPrint(g, C2, RY1, false, true, "EG1 / CV AMT", "(-)", "(+)");
-    knobPrint(g, C3, RY1, false, false, "SEQ1 AMT");
-    knobPrint(g, C4, RY1, true, true, "VCW BIAS", "(-)", "(+)");
-    frame(g, {VF0, VFT, VF1 - VF0, TOP1 - VFT}, "FILTER", {{XORD - 26, XORD + 26}});
-    knobPrint(g, C1, RY2, true, false, "VCF CUTOFF", "20Hz", "20kHz");
-    knobPrint(g, C2, RY2, false, true, "EG1 / CV AMT", "(-)", "(+)");
-    knobPrint(g, C3, RY2, false, false, "SEQ2 AMT");
-    knobPrint(g, C4, RY2, true, false, "RESONANCE");
-    knobPrint(g, C5, RY2, true, false, "FILTER MODE", "LP", "BP");
-    legend(g, "ORDER", XORD, 196, 12.0f, 60);
-    legend(g, juce::String::fromUTF8("W\xe2\x86\x92" "F"), XORD + 42, 230, 11.0f, 36);
-    legend(g, "PAR", XORD + 42, 250, 11.0f, 36);
-    legend(g, juce::String::fromUTF8("F\xe2\x86\x92W"), XORD + 42, 270, 11.0f, 36);
-    frame(g, {BL0, TOP0, BL1 - BL0, VWB - TOP0}, "");
-    knobPrint(g, XBLEND, RY1, true, false, "BLEND", "VCW", "VCF");
-    knobPrint(g, XVOL, RY1, true, false, "VOLUME");
-    knobPrint(g, XUMIX, RY2, true, false, "U MIX 1 LVL");
-    /* the sequencers */
-    frame(g, {SQ0, BOT0, SQ1 - SQ0, BOT1 - BOT0}, "DUAL SEQUENCER");
-    legend(g, "TRIGGER", 118, 548, 12.5f, 90);
-    legend(g, "RUN / STOP", 118, 688, 12.5f, 100);
-    knobPrint(g, 268, 668, true, false, "TEMPO");
-    legend(g, "(HOLD TO SAVE)", BX[0], 526, 10.0f, 84);
-    legend(g, juce::String::fromUTF8("\xe2\x86\x90  (QTZ SCALE)  \xe2\x86\x92"), (BX[1] + BX[3]) * 0.5f, 526, 10.0f, 200);
+    /* the knobs' print: their names, scales, ends, arrows */
+    std::map<int, Point<float>> at;
+    for (auto &k : KNOBS) at[k.p] = {X(k.u), Y(k.v)};
+    Rectangle<float> tabOsc, tabVcw, tabVcf, tabSeq, tabEg;
+    for (auto &k : KNOBS) {
+        const float x = X(k.u), y = Y(k.v);
+        if (k.big) {
+            bigScale(g, x, y, k.style);
+            const float ty = y - Y(0.103f) - (k.style == 0 ? 26.0f : 22.0f);
+            String nm = String::fromUTF8(k.name);
+            const bool wave = k.p == P_VCO_FREQ || k.p == P_MOD_FREQ;
+            const float nx = wave ? x + 32.0f : x;
+            legend(g, nm, nx, ty, 22.0f, 260.0f);
+            if (wave) {     /* the oscillator's wave beside its name */
+                float tw = textWidth(cfont(22.0f), nm);
+                Path w;
+                const float gx = nx + tw * 0.5f + 10.0f, gy = ty + 15.0f;
+                if (k.p == P_VCO_FREQ)
+                    for (int i = 0; i <= 16; i++) {
+                        Point<float> q(gx + 18.0f * (float)i / 16.0f, gy - 6.0f * std::sin((float)i / 16.0f * 2.0f * juce::MathConstants<float>::pi));
+                        if (i == 0) w.startNewSubPath(q); else w.lineTo(q);
+                    }
+                else { w.startNewSubPath(gx, gy + 7.0f); w.lineTo(gx + 9.0f, gy - 7.0f); w.lineTo(gx + 18.0f, gy + 7.0f); }
+                g.setColour(col::legend);
+                g.strokePath(w, PathStrokeType(2.0f));
+            }
+            auto tr = Rectangle<float>(textWidth(cfont(22.0f), nm), 24.0f).withCentre({nx, ty + 15.0f});
+            if (k.p == P_VCO_FREQ) tabOsc = tr;
+            if (k.p == P_FOLD) tabVcw = tr;
+            if (k.p == P_CUTOFF) tabVcf = tr;
+            if (k.p == P_TEMPO) tabSeq = tr;
+            if (k.p == P_TRIGMIX) tabEg = tr;
+            const float ex = DB * 0.5f + 4.0f, ey = DB * 0.5f + 34.0f;
+            if (*k.lo) legend(g, k.lo, x - ex, y + ey, 15.0f, 60);
+            if (*k.hi) legend(g, k.hi, x + ex, y + ey, 15.0f, 60);
+        } else {
+            legend(g, String::fromUTF8(k.name), x, y - Y(0.062f) - 10.0f, 18.0f, 150.0f);
+            if (*k.lo) legend(g, k.lo, x - 34.0f, y + 20.0f, 14.0f, 30);
+            if (*k.hi) legend(g, k.hi, x + 34.0f, y + 20.0f, 14.0f, 34);
+            if (k.style == 1) {
+                /* the tick at noon above it; its arrow to the big knob on its left, its line to the next one */
+                g.setColour(col::legend.withAlpha(0.85f));
+                g.drawLine(x, y - DS * 0.5f - 10.0f, x, y - DS * 0.5f - 3.0f, 1.5f);
+                const int big = k.p == P_VCO_EG1 ? P_VCO_FREQ : k.p == P_MOD_EG1 ? P_MOD_FREQ : k.p == P_VCW_EG1 ? P_FOLD : P_CUTOFF;
+                const int next = k.p == P_VCO_EG1 ? P_VCO_SEQ1 : k.p == P_MOD_EG1 ? P_MOD_SEQ2 : k.p == P_VCW_EG1 ? P_VCW_SEQ1 : P_VCF_SEQ2;
+                const float bx = at[big].x + DB * 0.5f + (big == P_VCO_FREQ || big == P_MOD_FREQ ? 30.0f : 26.0f);
+                arrow(g, x - DS * 0.5f - 6.0f, bx, y);
+                g.drawLine(x + DS * 0.5f + 6.0f, y, at[next].x - DS * 0.5f - 6.0f, y, 1.5f);
+            }
+        }
+    }
+    /* ORDER: the toggle, its three positions and their brackets */
+    {
+        const float x = X(U_ORDER), y = Y(V_ORDER);
+        legend(g, "ORDER", x, y - 66.0f, 18.0f, 80);
+        legend(g, String::fromUTF8("VCW\xe2\x86\x92VCF"), x, y - 46.0f, 14.0f, 90);
+        legend(g, String::fromUTF8("VCF\xe2\x86\x92VCW"), x, y + 32.0f, 14.0f, 90);
+        legend(g, "PARALLEL", x + 58.0f, y - 8.0f, 14.0f, 70);
+        g.setColour(col::legend.withAlpha(0.8f));
+        g.drawLine(x + 34.0f, y - 30.0f, x + 54.0f, y - 30.0f, 1.2f);
+        g.drawLine(x + 54.0f, y - 30.0f, x + 54.0f, y - 12.0f, 1.2f);
+        g.drawLine(x + 34.0f, y + 30.0f, x + 54.0f, y + 30.0f, 1.2f);
+        g.drawLine(x + 54.0f, y + 30.0f, x + 54.0f, y + 12.0f, 1.2f);
+    }
+    /* the sequencers' keys and the bits */
+    legend(g, "TRIGGER", X(0.053f), Y(0.696f) - 46.0f, 16.0f, 90);
+    legend(g, "RUN / STOP", X(0.053f) + 6.0f, Y(0.797f) - 9.0f, 16.0f, 90);
+    legend(g, "(HOLD TO SAVE)", X(BU[0]), Y(0.625f), 12.0f, 90);
+    legend(g, String::fromUTF8("\xe2\x86\x90\xe2\x80\x94 (QTZ SCALE) \xe2\x80\x94\xe2\x86\x92"), X((BU[1] + BU[3]) * 0.5f), Y(0.625f), 12.0f, 200);
     const char *k1[4] = {"BUFFER", "LENGTH", "BIT SHIFT", "BIT FLIP"}, *k3[4] = {"ADVANCE", "LENGTH", "BIT SHIFT", "BIT FLIP"};
     for (int i = 0; i < 4; i++) {
-        legend(g, k1[i], BX[i], BYR[0] - 40, 11.5f, 78);
-        legend(g, k3[i], BX[i], BYR[2] - 40, 11.5f, 78);
+        legend(g, k1[i], X(BU[i]), Y(BV[0]) - 38.0f, 15.0f, 80);
+        legend(g, k3[i], X(BU[i]), Y(BV[2]) - 38.0f, 15.0f, 80);
     }
-    legend(g, "RESET", BX[0], BYR[1] - 40, 11.5f, 78);
-    legend(g, "CHAIN SEQ", BX[1], BYR[1] - 40, 11.5f, 78);
-    lay::line(g, 694, BOT0 + 24, 694, BOT1 - 24, 1.2f);
-    knobPrint(g, XCOR, LEDY1, false, false, "CORRUPT");
-    knobPrint(g, XCOR, LEDY2, false, false, "CORRUPT");
-    legend(g, "SEQ1", 795, LEDY1 - 8, 12.0f, 40);
-    legend(g, "SEQ2", 795, LEDY2 - 8, 12.0f, 40);
-    legend(g, "BITS", LEDX0 + LEDDX * 3.5f, 530, 14.0f, 80);
-    for (int i = 0; i < 8; i++) legend(g, String(i + 1), LEDX0 + LEDDX * (float)i, (LEDY1 + LEDY2) * 0.5f - 9.0f, 12.0f, 24);
-    knobPrint(g, XRANGE, LEDY1, false, false, "SEQ1 CV RANGE", {}, {}, 11.0f);
-    knobPrint(g, XRANGE, LEDY2, false, false, "SEQ2 CV RANGE", {}, {}, 11.0f);
-    /* the envelopes */
-    frame(g, {EG0, BOT0, BL1 - EG0, BOT1 - BOT0}, "ENVELOPES");
-    knobPrint(g, 1345, 668, true, false, "EG TRIG MIX", "SEQ1", "SEQ2");
-    knobPrint(g, 1458, 596, false, false, "EG1 DECAY", {}, {}, 11.5f);
-    knobPrint(g, 1458, 744, false, false, "EG2 (VCA) DECAY", {}, {}, 11.0f);
+    legend(g, "RESET", X(BU[0]), Y(BV[1]) - 38.0f, 15.0f, 80);
+    legend(g, "CHAIN SEQ", X(BU[1]), Y(BV[1]) - 38.0f, 15.0f, 80);
+    legend(g, "BITS", X(LEDU0 + LEDDU * 3.5f), Y(0.632f) - 6.0f, 19.0f, 80);
+    legend(g, "SEQ1", X(0.384f), Y(LEDV1) - 10.0f, 14.0f, 40);
+    legend(g, "SEQ2", X(0.384f), Y(LEDV2) - 10.0f, 14.0f, 40);
+    for (int i = 0; i < 8; i++) legend(g, String(i + 1), X(LEDU0 + LEDDU * (float)i), Y(0.772f) - 9.0f, 14.0f, 24);
     /* the patch bay */
-    frame(g, {PB0, TOP0, PB1 - PB0, BOT1 - TOP0}, "");
     {
-        auto f = font(Face::title, 17.0f);
+        auto f = cfont(20.0f);
         g.setFont(f);
         g.setColour(col::legend);
-        float cx = (PB0 + PB1) * 0.5f, w1 = textWidth(f, "IN / "), w2 = textWidth(f, "OUT") + 10.0f;
-        float x = cx - (w1 + w2) * 0.5f;
-        g.drawText("IN / ", Rectangle<float>(x, 52, w1, 22), Justification::centredLeft);
-        g.fillRoundedRectangle(Rectangle<float>(x + w1, 53, w2, 20), 2.0f);
-        g.setColour(col::ink);
-        g.drawText("OUT", Rectangle<float>(x + w1, 53, w2, 20), Justification::centred);
-        szoom::record(Rectangle<float>(PB0, TOP0, PB1 - PB0, BOT1 - TOP0), Rectangle<float>(x, 52, w1 + w2, 22));
+        float cx = X(0.890f), w1 = textWidth(f, "IN / "), w2 = textWidth(f, "OUT") + 6.0f;
+        float x = cx - (w1 + w2) * 0.5f, y = Y(0.040f) - 11.0f;
+        g.drawText("IN / ", Rectangle<float>(x, y, w1, 22), Justification::centredLeft);
+        g.fillRect(Rectangle<float>(x + w1, y + 1.0f, w2, 20));
+        g.setColour(col::chassis);
+        g.drawText("OUT", Rectangle<float>(x + w1, y + 1.0f, w2, 20), Justification::centred);
+        szoom::record(Rectangle<float>(X(0.80f), 0, X(1.0f) - X(0.80f), (float)H), Rectangle<float>(x, y, w1 + w2, 22));
     }
     for (int r = 0; r < 8; r++)
         for (int c = 0; c < 4; c++) {
             const int gi = GRID[r][c];
             const bool out = gi < 0;
-            jackName(g, out ? OUT_NAME[-1 - gi] : IN_NAME[gi], PBX[c], PBY0 + PBDY * (float)r - 42.0f, out);
+            jackName(g, out ? OUT_NAME[-1 - gi] : IN_NAME[gi], X(PBU[c]), Y(PBV[r]) - 46.0f, out);
         }
-    /* the name, under the panel */
+    g.setColour(col::legend.withAlpha(0.8f));
+    g.drawLine(X(0.809f) + 9.0f, Y(0.804f), X(0.809f) + 16.0f, Y(0.804f), 1.5f);   /* (MIDI's light: "-") */
+    /* the sections, for the zoom (no frames on this panel: a click on a name) */
+    szoom::record(Rectangle<float>(X(0.0f), 0, X(0.335f) - X(0.0f), Y(0.6f)), tabOsc);
+    szoom::record(Rectangle<float>(X(0.325f), 0, X(0.80f) - X(0.325f), Y(0.31f)), tabVcw);
+    szoom::record(Rectangle<float>(X(0.325f), Y(0.30f), X(0.80f) - X(0.325f), Y(0.62f) - Y(0.30f)), tabVcf);
+    szoom::record(Rectangle<float>(X(0.0f), Y(0.6f), X(0.63f) - X(0.0f), Y(0.92f) - Y(0.6f)), tabSeq);
+    szoom::record(Rectangle<float>(X(0.63f), Y(0.6f), X(0.80f) - X(0.63f), Y(0.92f) - Y(0.6f)), tabEg);
+    /* the name, bottom left, as the instrument has its own */
     {
-        auto f = font(Face::title, 40.0f);
+        auto f = cfont(46.0f);
         g.setFont(f);
         g.setColour(col::legend);
-        const float x = 72.0f, y = 818.0f;
-        g.drawText("HOLZWEG", Rectangle<float>(x, y, 260, 48), Justification::centredLeft);
+        const float x = X(0.08f), y = Y(0.955f) - 24.0f;
+        g.drawText("HOLZWEG", Rectangle<float>(x, y, 300, 48), Justification::centredLeft);
         float w = textWidth(f, "HOLZWEG");
-        g.fillRect(Rectangle<float>(x + w + 14.0f, y + 8.0f, 2.0f, 32.0f));
-        g.setFont(font(Face::label, 14.5f));
-        g.drawText("PARALLEL GENERATIVE", Rectangle<float>(x + w + 26.0f, y + 6.0f, 300, 18), Justification::centredLeft);
-        g.drawText("SYNTHESIZER", Rectangle<float>(x + w + 26.0f, y + 24.0f, 300, 18), Justification::centredLeft);
+        g.fillRect(Rectangle<float>(x + w + 12.0f, y + 9.0f, 2.0f, 30.0f));
+        g.setFont(cfont(19.0f));
+        g.drawText("PARALLEL GENERATIVE", Rectangle<float>(x + w + 24.0f, y + 5.0f, 300, 20), Justification::centredLeft);
+        g.drawText("SYNTHESIZER", Rectangle<float>(x + w + 24.0f, y + 24.0f, 300, 20), Justification::centredLeft);
     }
-    /* the maker's tag: a worn sticker bottom right */
+    /* the maker's tag: a worn sticker under the patch bay */
     {
         Graphics::ScopedSaveState ss(g);
-        g.addTransform(AffineTransform::rotation(-0.016f, 1700, (float)H - 40));
-        drawTag(g, Rectangle<float>(1620, (float)H - 60, 170, 40), col::legend.withAlpha(0.92f), RectanglePlacement::centred);
+        g.addTransform(AffineTransform::rotation(-0.014f, X(0.89f), Y(0.955f)));
+        drawTag(g, Rectangle<float>(160, 36).withCentre({X(0.89f), Y(0.955f)}), col::legend.withAlpha(0.9f), RectanglePlacement::centred);
     }
-    for (Point<float> s : {Point<float>(CHEEK + 16, 18), Point<float>((float)W - CHEEK - 16, 18), Point<float>(CHEEK + 16, (float)H - 18),
-                           Point<float>((float)W - CHEEK - 16, (float)H - 18), Point<float>(746, 18), Point<float>(1514, 18)})
-        drawScrew(g, s, 5.0f);
-    drawPanelEdge(g, face.withTrimmedLeft(CHEEK).withTrimmedRight(CHEEK));
+    for (float u : {0.012f, 0.334f, 0.650f, 0.985f}) drawScrew(g, {X(u), Y(0.022f)}, 7.0f);
+    for (float u : {0.012f, 0.334f, 0.790f, 0.985f}) drawScrew(g, {X(u), Y(0.975f)}, 7.0f);
+    drawPanelEdge(g, face);
     /* a few years of use: dust and smudges between the controls, never on them */
     std::vector<Rectangle<float>> keepOut, knobs;
     for (auto *c : getChildren())
@@ -1415,7 +1455,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         lay::rec = nullptr;
         std::fprintf(stderr, "LAYOUT: %d problems\n", lay::report(rec));
     }
-    rvart::wear(g, face.withTrimmedLeft(CHEEK).withTrimmedRight(CHEEK), 1.0f / sc, {{C1, RY2}, {268, 668}, {C1, RY1}, {XBLEND, RY1}, {165, RY1}}, keepOut, knobs);
+    rvart::wear(g, face, 1.0f / sc, {at[P_CUTOFF], at[P_TEMPO], at[P_FOLD], at[P_BLEND], at[P_VCO_FREQ]}, keepOut, knobs);
     /* the walnut cheeks */
     drawWood(g, Rectangle<float>(0, 0, CHEEK, (float)H), 11);
     drawWood(g, Rectangle<float>((float)W - CHEEK, 0, CHEEK, (float)H), 23);

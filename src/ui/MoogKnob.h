@@ -9,4 +9,9 @@ constexpr float SCALE = 3.0f;            /* the images' pixels per panel unit */
 /* the knob without its pointer, d its diameter; the image is d + 26 square, its knob centred 2 units above the middle */
 juce::Image knob(float d, juce::uint32 variant);
 void release();                          /* (freed with the last window) */
+/* the Labyrinth's knobs, drawn where they stand: c the centre, d the skirt's diameter, angle the pointer's (radians,
+ * 0 up, clockwise). Big: a glossy black fluted skirt (it turns: its flutes and its white dot) under a big spun-
+ * aluminium cap (its wedges stay with the light). Small: a glossy black dome with a white line. */
+void drawBig(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed);
+void drawSmall(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed);
 } // namespace mknob

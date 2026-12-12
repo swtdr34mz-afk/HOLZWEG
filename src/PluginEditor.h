@@ -18,7 +18,7 @@
 class HolzwegPanel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1900, H = 880;
+    static constexpr int W = 2104, H = 860;
     explicit HolzwegPanel(HolzwegProcessor &);
     ~HolzwegPanel() override;
     void paint(juce::Graphics &) override;

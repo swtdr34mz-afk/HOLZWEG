@@ -58,7 +58,7 @@ public:
     std::atomic<int> playHead[2] = {}, writeHead[2] = {};
     std::atomic<float> led[6] = {};
     std::atomic<float> jack[hw::NOUT] = {};
-    std::atomic<float> meter{0.0f};
+    std::atomic<float> meter{0.0f}, midiLed{0.0f};
     std::atomic<int> lenWant[2] = {{-1}, {-1}};
     hw::SeqMem seqShown() const;
     juce::MidiKeyboardState keyboardState;

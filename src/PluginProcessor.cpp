@@ -338,8 +338,10 @@ void HolzwegProcessor::prepareToPlay(double sampleRate, int)
 
 void HolzwegProcessor::handleMidi(const juce::MidiMessage &m)
 {
-    if (m.isNoteOn())
+    if (m.isNoteOn()) {
         engine.noteOn(m.getNoteNumber(), m.getFloatVelocity());
+        midiLed.store(1.0f, std::memory_order_relaxed);
+    }
     else if (m.isNoteOff())
         engine.noteOff(m.getNoteNumber());
     else if (m.isController()) {
@@ -445,6 +447,7 @@ void HolzwegProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Midi
             bufSnap = engine.bufMem();
         }
     }
+    midiLed.store(midiLed.load(std::memory_order_relaxed) * 0.85f, std::memory_order_relaxed);
     meter.store(juce::jmax(buffer.getMagnitude(0, 0, n), meter.load() * 0.8f), std::memory_order_relaxed);
 }
 
