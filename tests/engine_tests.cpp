@@ -385,12 +385,14 @@ int main()
     }
     /* ---- SPACE: off it adds nothing (both sides the same), turned up the room grows - a small one low, long at the top */
     {
-        auto tail = [](int space, bool &mono) {
+        auto tail = [](int space, bool &mono, int room = 1, int tone = 1, double *hf = nullptr) {
             Engine e;
             e.prepare(SR);
             Program p = FACTORY[0];
             p.p[P_EG2_DEC] = 250;
             p.p[P_SPACE] = space;
+            p.p[P_SPACE_ROOM] = (int16_t)room;
+            p.p[P_SPACE_TONE] = (int16_t)tone;
             e.setProgram(p);
             e.button(Engine::B_TRIGGER);
             const int N = 48000 * 3;
@@ -402,6 +404,11 @@ int main()
                 mono = mono && L[(size_t)i] == R[(size_t)i];
                 if (i > 48000 && i < 96000) q += (double)L[(size_t)i] * L[(size_t)i];
             }
+            if (hf) {                                         /* the tail's highs: its first difference's share */
+                double d = 0.0, a = 0.0;
+                for (int i = 48001; i < 96000; i++) { double x = L[(size_t)i] - 2.0 * L[(size_t)i - 1] + (double)L[(size_t)i - 2]; d += x * x; a += (double)L[(size_t)i] * L[(size_t)i]; }
+                *hf = d / (a + 1e-20);
+            }
             return 10.0 * std::log10(q / 48000.0 + 1e-14);
         };
         bool m0, m3, m10;
@@ -409,6 +416,22 @@ int main()
         CHECK(m0 && t0 < -100.0, "SPACE off: not dry (mono %d, tail %.1f dB)", m0, t0);
         CHECK(!m10, "SPACE up: no stereo");
         CHECK(t3 > t0 + 15.0 && t10 > t3 + 25.0 && t10 < -20.0, "SPACE: tails %.1f / %.1f / %.1f dB", t0, t3, t10);
+        /* the right-click menu: ROOM shorter than HALL shorter than SPACE; DARK duller than BRIGHT; HALL/WARM the default */
+        bool mx;
+        double hd = 0, hb = 0;
+        double r0 = tail(700, mx, 0), r1 = tail(700, mx, 1), r2 = tail(700, mx, 2);
+        tail(700, mx, 1, 0, &hd);
+        tail(700, mx, 1, 2, &hb);
+        CHECK(r0 < r1 - 6.0 && r2 > r1 + 2.0, "SPACE rooms: %.1f / %.1f / %.1f dB", r0, r1, r2);
+        CHECK(hb > hd * 1.25, "SPACE colours: dark %.6f bright %.6f", hd, hb);
+        Program ip;
+        programInit(ip);
+        CHECK(ip.p[P_SPACE_ROOM] == 1 && ip.p[P_SPACE_TONE] == 1, "SPACE: not HALL/WARM by default");
+        for (int ro = 0; ro < 3; ro++)
+            for (int to = 0; to < 3; to++) {
+                double v = tail(1000, mx, ro, to);
+                CHECK(std::isfinite(v) && v < -15.0, "SPACE %d/%d at the top: %.1f dB", ro, to, v);
+            }
     }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;

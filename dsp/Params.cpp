@@ -9,6 +9,8 @@ namespace hw
 {
 static const char *const ONOFF[] = {"Off", "On"};
 static const char *const POLAR[] = {"Bipolar", "Unipolar"};
+static const char *const ROOMS[] = {"Room", "Hall", "Space"};
+static const char *const TONES[] = {"Dark", "Warm", "Bright"};
 static const char *const RECALL[] = {"Reset", "Reset + Recall"};
 const char *const SCALE_NAME[NSCALE] = {"Unquantized", "Chromatic", "Major", "Pentatonic", "Melodic Minor",
                                         "Harmonic Minor", "Diminished 6th", "Whole Tone", "Hirajoshi", "7 Sus 4",
@@ -46,6 +48,7 @@ const ParamDef PARAMS[NPARAM] = {
     CH("clock", "Clock", NCLOCK, CK_INT, CLOCK_NAME), OO("kbd", "Keyboard Pitch", 1),
     CH("reset_recall", "Reset In", 2, 0, RECALL), CH("unipolar", "CV Out Polarity", 2, 0, POLAR),
     KN("space", "Space", 0),
+    CH("space_room", "Space Room", 3, 1, ROOMS), CH("space_tone", "Space Tone", 3, 1, TONES),
 };
 
 void paramText(int p, int v, char *out, int n)

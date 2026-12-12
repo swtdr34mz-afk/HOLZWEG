@@ -87,7 +87,7 @@ struct Space {
     void prepare(float s)
     {
         sr = s;
-        for (int i = 0; i < NL; i++) line[i].assign((size_t)(0.11f * sr) + 8, 0.0f);
+        for (int i = 0; i < NL; i++) line[i].assign((size_t)(0.125f * sr) + 8, 0.0f);
         for (int i = 0; i < 6; i++) ap[i].assign((size_t)(APL[i] * 0.001f * sr) + 1, 0.0f);
         clear();
     }
@@ -107,7 +107,8 @@ struct Space {
         int i1 = i0 + 1 >= n ? 0 : i0 + 1;
         return b[(size_t)i0] + (b[(size_t)i1] - b[(size_t)i0]) * f;
     }
-    void process(float *L, float *R, int n, float knob)
+    /* room: 0 a small room, 1 a hall, 2 a huge space; tone: 0 dark, 1 warm, 2 bright (none with a predelay) */
+    void process(float *L, float *R, int n, float knob, int room = 1, int tone = 1)
     {
         if (knob <= 0.0005f && x <= 0.0005f) { x = 0.0f; return; }
         const float k = 1.0f - std::exp(-1.0f / (0.08f * sr));
@@ -117,11 +118,13 @@ struct Space {
             if ((i & 15) == 0) {
                 /* what the knob means, all at once (worked out every 16 samples) */
                 mix = 0.55f * std::pow(x, 0.75f);
-                size = 0.35f + 0.75f * x;
-                const float t60 = 0.7f * std::pow(20.0f, std::pow(x, 1.2f));         /* 0.7 s .. 14 s */
-                damp = 1.0f - std::exp(-2.0f * PI * (11000.0f - 5500.0f * x) / sr);
+                static constexpr float RS[3] = {0.55f, 1.0f, 1.22f}, RT[3] = {0.32f, 1.0f, 1.6f}, TF[3] = {0.45f, 1.0f, 1.55f};
+                const int ro = room < 0 ? 0 : room > 2 ? 2 : room, to = tone < 0 ? 0 : tone > 2 ? 2 : tone;
+                size = (0.35f + 0.75f * x) * RS[ro];
+                const float t60 = 0.7f * std::pow(20.0f, std::pow(x, 1.2f)) * RT[ro];  /* hall: 0.7 s .. 14 s */
+                damp = 1.0f - std::exp(-2.0f * PI * std::min(18000.0f, (11000.0f - 5500.0f * x) * TF[to]) / sr);
                 diff = 0.62f + 0.12f * x;
-                mod = (0.15f + 1.6f * x) * 0.001f * sr;
+                mod = (0.15f + 1.6f * x) * (ro == 2 ? 1.4f : 1.0f) * 0.001f * sr;
                 for (int l = 0; l < NL; l++) g[l] = std::pow(10.0f, -3.0f * LEN[l] * 0.001f * size / t60);
             }
             lfo += 0.31f / sr;
@@ -765,7 +768,7 @@ void Engine::render(float *L, float *R, int n)
     for (int q = 0; q < NOUT; q++) outShow[q] = show[q];
 
     /* SPACE, then the console's finish, then the guard - in stereo from here */
-    D.space.process(L, R, n, prog.p[P_SPACE] * 0.001f);
+    D.space.process(L, R, n, prog.p[P_SPACE] * 0.001f, prog.p[P_SPACE_ROOM], prog.p[P_SPACE_TONE]);
     if (finishOn) {
         D.finish.setContext(1, 48);
         D.finish.process(L, R, n);

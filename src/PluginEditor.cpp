@@ -192,12 +192,43 @@ public:
     void mouseDown(const juce::MouseEvent &e) override
     {
         rightClick = e.mods.isPopupMenu();
+        if (rightClick && p == P_SPACE) { spaceMenu(); return; }
         if (hostMenu(*this, e, panel.proc.param(p)))
             return;
         startY = e.position.y;
         startV = panel.proc.value(p);
         panel.proc.param(p)->beginChangeGesture();
         panel.touch(p);
+    }
+    /* SPACE's own menu: the room's size and its colour (no predelay in any of them), then the host's menu */
+    void spaceMenu()
+    {
+        using namespace juce;
+        auto choice = [this](int q, const char *const names[], const char *const notes[]) {
+            PopupMenu m;
+            for (int i = 0; i < 3; i++)
+                m.addItem(String(names[i]) + "   " + notes[i], true, panel.proc.value(q) == i, [this, q, i] {
+                    auto *pp = panel.proc.param(q);
+                    pp->beginChangeGesture();
+                    pp->setValueNotifyingHost(pp->convertTo0to1((float)i));
+                    pp->endChangeGesture();
+                    panel.say(String(PARAMS[q].name) + ": " + PARAMS[q].choice[i]);
+                });
+            return m;
+        };
+        static const char *const RN[] = {"ROOM", "HALL", "SPACE"}, *const RD[] = {"(small and close)", "(the default)", "(huge, a long tail)"};
+        static const char *const TN[] = {"DARK", "WARM", "BRIGHT"}, *const TD[] = {"(soft highs)", "(the default)", "(more air)"};
+        PopupMenu m;
+        m.addSectionHeader("SPACE");
+        m.addSubMenu("Room: " + String(RN[panel.proc.value(P_SPACE_ROOM)]), choice(P_SPACE_ROOM, RN, RD));
+        m.addSubMenu("Colour: " + String(TN[panel.proc.value(P_SPACE_TONE)]), choice(P_SPACE_TONE, TN, TD));
+        if (auto *ed = findParentComponentOfClass<AudioProcessorEditor>())
+            if (auto *ctx = ed->getHostContext())
+                if (auto hm = ctx->getContextMenuForParameter(panel.proc.param(p))) {
+                    m.addSeparator();
+                    m.addSubMenu("Host (MIDI learn ...)", hm->getEquivalentPopupMenu());
+                }
+        if (isShowing()) m.showMenuAsync(PopupMenu::Options().withTargetComponent(this));
     }
     void mouseDrag(const juce::MouseEvent &e) override
     {
