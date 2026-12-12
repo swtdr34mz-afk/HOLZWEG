@@ -5,7 +5,7 @@
 - A sine VCO and a triangle MOD VCO (down to LFO rates) with ring mod and thru-zero FM, noise with a tone control, a mixer that overdrives.
 - Two paths side by side: a smooth wave folder with BIAS and a 2-pole state-variable filter from low pass to band pass; ORDER puts them in parallel or in series, BLEND fades between them.
 - Two decay envelopes, fired by the sequencers through EG TRIG MIX.
-- Two 8-bit shift-register sequencers: BIT FLIP, BIT SHIFT, LENGTH, CHAIN SEQ (16 bits, two play heads), CORRUPT, CV RANGE, 16 scales, the write head, BUFFER. Click a bit's light to flip it.
+- Two 8-bit shift-register sequencers: BIT FLIP, BIT SHIFT, LENGTH, CHAIN SEQ (16 bits, two play heads), CORRUPT, CV RANGE, 16 scales, the write head, BUFFER. Click a bit's light to flip it; the bits light cyan, the play head lila.
 - A 32-point patch bay (20 inputs, 12 outputs) with real cables: drag from jack to jack.
 - The internal clock or the DAW's (1/4 to 1/32, triplets); MIDI notes transpose the sequences or play the VCO.
 - Init and three SIGNATURE sounds, tooltips, the manual, section zoom, the phone remote.

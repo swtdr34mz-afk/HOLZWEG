@@ -446,7 +446,7 @@ private:
 
 /* ---------------------------------------------------------------------------- a bit's light --- */
 /* a bicolour 3 mm lens: red where a bit is on, green where the play head stands (orange on an on bit), the write head
- * blinking red when it runs ahead of the play head; for a moment the scale or a length instead. A click flips the bit. */
+ * blinking cyan when it runs ahead of the play head; for a moment the scale or a length instead. A click flips the bit. */
 class BitLed : public juce::Component, public Panel::Live
 {
 public:
@@ -459,7 +459,9 @@ public:
         const float r = 6.0f;
         float lr = red, lg = green;
         float v = jmax(lr, lg);
-        Colour lit = Colour::fromFloatRGBA(jlimit(0.0f, 1.0f, lr + 0.25f * lg), jlimit(0.0f, 1.0f, lg * 0.85f + 0.3f * lr * lg), 0.06f, 1.0f);
+        /* the bits' two lights: cyan where a bit is on, lila where the play head stands (both: a mix of the two) */
+        const float cr = 0.10f * lr + 0.72f * lg, cg = 0.88f * lr + 0.28f * lg, cb = 1.0f * lr + 1.0f * lg, m = jmax(0.001f, jmax(cr, jmax(cg, cb)));
+        Colour lit = Colour::fromFloatRGBA(cr / m, cg / m, cb / m, 1.0f);
         if (v > 0.02f) {
             ColourGradient glow(lit.withAlpha(0.45f * v), c.x, c.y, lit.withAlpha(0.0f), c.x + 16.0f, c.y, true);
             g.setGradientFill(glow);
@@ -470,7 +472,7 @@ public:
         g.fillEllipse(Rectangle<float>(r * 2.7f, r * 2.7f).withCentre(c.translated(0.6f, 1.0f)));
         g.setColour(Colour(0xff0c0d0c));
         g.fillEllipse(Rectangle<float>(r * 2.45f, r * 2.45f).withCentre(c));
-        Colour off(0xff3b2c2a);
+        Colour off(0xff2c2e34);
         Colour mid = off.interpolatedWith(lit.interpolatedWith(Colours::white, 0.55f), v), rim = off.interpolatedWith(lit.darker(0.4f), v);
         g.setGradientFill(ColourGradient(mid, c.x - r * 0.2f, c.y - r * 0.2f, rim, c.x + r, c.y + r, true));
         g.fillEllipse(Rectangle<float>(r * 2.0f, r * 2.0f).withCentre(c));
@@ -501,7 +503,8 @@ public:
             bool write = (wh[0] == cell && wh[0] != ph[0]) || (wh[1] == cell && wh[1] != ph[1]);
             bool inLen = b < panel.proc.value(s ? P_LEN2 : P_LEN1) || panel.proc.value(P_CHAIN);
             if (on) r = inLen ? 0.85f : 0.25f;
-            if (play) { gg = run || true ? 1.0f : 0.0f; if (on) r = 1.0f; }
+            if (play) { gg = 1.0f; if (on) r = 0.25f; }   /* (the play head lila, a touch of cyan on an on bit) */
+            (void)run;
             if (write && ((int)(now / 160.0) % 2)) r = 1.0f;
         }
         if (std::abs(r - red) > 0.02f || std::abs(gg - green) > 0.02f) {
