@@ -7,6 +7,7 @@
 #include "PatchFolderIO.h"
 #include "WindowSize.h"
 #include "BinaryData.h"
+#include "ui/MoogKnob.h"
 
 using namespace rvui;
 using namespace hw;
@@ -102,7 +103,7 @@ public:
     {
         bipolar = PARAMS[p].lo < 0;
     }
-    static juce::Rectangle<float> boundsAt(float x, float y, float capD) { return juce::Rectangle<float>(capD * 1.62f, capD * 1.62f).withCentre({x, y}); }
+    static juce::Rectangle<float> boundsAt(float x, float y, float capD) { const float s = juce::jmax(capD * 1.62f, capD + 30.0f); return juce::Rectangle<float>(s, s).withCentre({x, y}); }
     juce::Rectangle<float> cap() const { return getLocalBounds().toFloat().withSizeKeepingCentre(d, d); }
     float angleNow() const
     {
@@ -111,7 +112,24 @@ public:
         const float t = (float)(v - PARAMS[p].lo) / (float)(PARAMS[p].hi - PARAMS[p].lo);
         return deg(-150.0f + 300.0f * t);
     }
-    void paint(juce::Graphics &g) override { rvart::starKnob(g, cap(), seed, tone, angleNow()); }
+    /* the Moog knob (KONSEQUENT 73's): the rendered skirt and cap, the white line on the skirt where it points */
+    void paint(juce::Graphics &g) override
+    {
+        auto c = getLocalBounds().toFloat().getCentre();
+        const float size = d + 26.0f, R = d * 0.5f, rc = R * (d > 44.0f ? 0.64f : 0.6f);
+        g.drawImage(mknob::knob(d, (juce::uint32)seed), juce::Rectangle<float>(c.x - size * 0.5f, c.y - size * 0.5f + 2.0f, size, size),
+                    juce::RectanglePlacement::stretchToFit);
+        const float a = angleNow(), sx = std::sin(a), sy = -std::cos(a);
+        g.setColour(juce::Colours::black.withAlpha(0.7f));
+        g.drawLine(c.x + sx * (rc + 1.5f) + 0.6f, c.y + sy * (rc + 1.5f) + 0.8f, c.x + sx * (R - 1.0f) + 0.6f, c.y + sy * (R - 1.0f) + 0.8f, d > 44.0f ? 3.0f : 2.6f);
+        /* the pointer's paint: not every one as fresh (a little worn, a shade warmer) */
+        juce::uint32 v = (juce::uint32)seed * 2654435761u;
+        float wear = (float)((v >> 8) & 255) / 255.0f;
+        g.setColour(juce::Colour(0xfff7f7f5).interpolatedWith(juce::Colour(0xffe9e2d2), wear * 0.6f).withAlpha(0.86f + 0.14f * (1.0f - wear)));
+        g.drawLine(c.x + sx * (rc + 1.5f), c.y + sy * (rc + 1.5f), c.x + sx * (R - 1.0f), c.y + sy * (R - 1.0f), d > 44.0f ? 2.6f : 2.1f);
+        g.setColour(juce::Colour(0x55000000));
+        g.fillEllipse(c.x + sx * (rc - 3.2f) - 1.3f, c.y + sy * (rc - 3.2f) - 1.3f, 2.6f, 2.6f);
+    }
     void poll() override
     {
         int v = panel.proc.value(p);
@@ -1525,6 +1543,7 @@ HolzwegEditor::HolzwegEditor(HolzwegProcessor &p) : AudioProcessorEditor(&p), pr
 
 HolzwegEditor::~HolzwegEditor()
 {
+    mknob::release();
     if (sized && getWidth() > 0) {
         double s = (double)getWidth() / (double)HolzwegPanel::W;
         proc.uiScale = (float)s;

@@ -104,10 +104,10 @@ void setTheme(int t)
         col::accent = Colour(0xffffa033); col::accentDeep = Colour(0xffc8650e); col::accentOff = Colour(0xff2a1a0c);
         col::plateTop = Colour(0xff17204a); col::plateBottom = Colour(0xff0f1534); col::amber = Colour(0xffe9a24b);
         col::capTop = Colour(0xff5a5e64); col::capBottom = Colour(0xff34373b); col::skirt = Colour(0xff151618);
-    } else if (t == 7) { /* HOLZWEG: a forest-black powder coat, warm ivory print, khaki frames, one red light */
-        col::chassis = Colour(0xff19201b); col::legend = Colour(0xffd9d1bf); col::line = Colour(0xffa39a82); col::ink = Colour(0xff10120f);
+    } else if (t == 7) { /* HOLZWEG: a dark grey powder coat, white print, light grey frames, one red light */
+        col::chassis = Colour(0xff222325); col::legend = Colour(0xffe2e1dc); col::line = Colour(0xffa4a5a6); col::ink = Colour(0xff111113);
         col::accent = Colour(0xffff4a2e); col::accentDeep = Colour(0xffc8200e); col::accentOff = Colour(0xff2c0f0a);
-        col::plateTop = Colour(0xff1c231e); col::plateBottom = Colour(0xff131814); col::amber = Colour(0xffffa83c);
+        col::plateTop = Colour(0xff252628); col::plateBottom = Colour(0xff1b1c1e); col::amber = Colour(0xffffa83c);
         col::capTop = Colour(0xffefe8d8); col::capBottom = Colour(0xffcfc6b2); col::skirt = Colour(0xff151618);
     } else if (t == 6) { /* HOLZWEG B: a dusk indigo coat, the sections near black, the original's red light */
         col::chassis = Colour(0xff34337a); col::legend = Colour(0xfff1eff6); col::line = Colour(0xffb3b0e6); col::ink = Colour(0xff0d0d18);
