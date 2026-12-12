@@ -105,7 +105,7 @@ void setTheme(int t)
         col::plateTop = Colour(0xff17204a); col::plateBottom = Colour(0xff0f1534); col::amber = Colour(0xffe9a24b);
         col::capTop = Colour(0xff5a5e64); col::capBottom = Colour(0xff34373b); col::skirt = Colour(0xff151618);
     } else if (t == 7) { /* HOLZWEG: nearly black, as the instrument, light grey print, one red light */
-        col::chassis = Colour(0xff121315); col::legend = Colour(0xffc9cbcb); col::line = Colour(0xff8f9193); col::ink = Colour(0xff111113);
+        col::chassis = Colour(0xff0d0e10); col::legend = Colour(0xffbfc1c0); col::line = Colour(0xff8f9193); col::ink = Colour(0xff111113);
         col::accent = Colour(0xffff4a2e); col::accentDeep = Colour(0xffc8200e); col::accentOff = Colour(0xff2c0f0a);
         col::plateTop = Colour(0xff252628); col::plateBottom = Colour(0xff1b1c1e); col::amber = Colour(0xffffa83c);
         col::capTop = Colour(0xffefe8d8); col::capBottom = Colour(0xffcfc6b2); col::skirt = Colour(0xff151618);

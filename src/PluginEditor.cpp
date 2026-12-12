@@ -449,7 +449,7 @@ public:
         g.fillEllipse(Rectangle<float>(r * 2.7f, r * 2.7f).withCentre(c.translated(0.6f, 1.0f)));
         g.setColour(Colour(0xff0c0d0c));
         g.fillEllipse(Rectangle<float>(r * 2.45f, r * 2.45f).withCentre(c));
-        Colour off(0xff2a1612);
+        Colour off(0xff3b2c2a);
         Colour mid = off.interpolatedWith(lit.interpolatedWith(Colours::white, 0.55f), v), rim = off.interpolatedWith(lit.darker(0.4f), v);
         g.setGradientFill(ColourGradient(mid, c.x - r * 0.2f, c.y - r * 0.2f, rim, c.x + r, c.y + r, true));
         g.fillEllipse(Rectangle<float>(r * 2.0f, r * 2.0f).withCentre(c));
@@ -511,14 +511,18 @@ class PatchJack : public juce::Component
 public:
     PatchJack(Panel &pn, bool isOut, int idx) : panel(pn), out(isOut), index(idx) {}
     static juce::Rectangle<float> boundsAt(float x, float y) { return juce::Rectangle<float>(66, 66).withCentre({x, y}); }
-    /* a 3.5 mm jack as on the instrument: a bright chrome hex nut (a corner up), its threaded collar, the dark hole */
+    /* a 3.5 mm jack as on the instrument's photo: a satin-chrome hex nut with softened corners, each turned a little
+     * its own way; inside it the big polished bushing - a bright rim, a step down, the wide black hole */
     void paint(juce::Graphics &g) override
     {
         using namespace juce;
         auto c = getLocalBounds().toFloat().getCentre();
         const float R = 27.0f;
         Random rr(index * 31 + (out ? 7 : 3));
-        const float turn = deg((rr.nextFloat() - 0.5f) * 10.0f);       /* (no nut sits quite like the next) */
+        const float turn = deg(rr.nextFloat() * 60.0f);               /* (no nut sits like the next) */
+        const float tone = 0.92f + 0.12f * rr.nextFloat();
+        auto sh = [tone](int v) { return (uint8)jlimit(0, 255, (int)std::lround((float)v * tone)); };
+        auto grey = [&](int v, int warm = 0) { return Colour(sh(v + warm), sh(v), sh(v - warm)); };
         Path hex;
         for (int k = 0; k < 6; k++) {
             float a = turn + deg(60.0f * (float)k);
@@ -526,42 +530,66 @@ public:
             if (k == 0) hex.startNewSubPath(q); else hex.lineTo(q);
         }
         hex.closeSubPath();
-        DropShadow(Colour(0xb0000000), 7, {1, 4}).drawForPath(g, hex);
-        /* the six faces: flat chrome, each mirroring the room by its angle */
-        for (int k = 0; k < 6; k++) {
-            float a0 = turn + deg(60.0f * (float)k), a1 = turn + deg(60.0f * (float)(k + 1)), am = 0.5f * (a0 + a1);
-            Path f;
-            f.startNewSubPath(c);
-            f.lineTo(c.x + R * std::sin(a0), c.y - R * std::cos(a0));
-            f.lineTo(c.x + R * std::sin(a1), c.y - R * std::cos(a1));
-            f.closeSubPath();
-            float lit = 0.5f + 0.5f * std::cos(am - deg(-45.0f));
-            Colour fc = Colour(0xff5c5f63).interpolatedWith(Colour(0xfff3f4f5), std::pow(lit, 1.3f));
-            g.setGradientFill(ColourGradient(fc.brighter(0.2f), c.x + R * std::sin(am), c.y - R * std::cos(am), fc.darker(0.35f), c.x, c.y, false));
-            g.fillPath(f);
+        hex = hex.createPathWithRoundedCorners(4.5f);
+        DropShadow(Colour(0xd0000000), 9, {2, 5}).drawForPath(g, hex);
+        /* the nut: satin chrome, a broad reflection of the room top left, darker toward the bottom right */
+        g.setGradientFill(ColourGradient(grey(168, 4), c.x - R * 0.7f, c.y - R * 0.8f, grey(70, 2), c.x + R * 0.8f, c.y + R * 0.8f, false));
+        g.fillPath(hex);
+        {
+            Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(hex);
+            /* its faces: each tilted a hair, a band of its own light */
+            for (int k = 0; k < 6; k++) {
+                float am = turn + deg(30.0f + 60.0f * (float)k);
+                float lit = std::cos(am - deg(-45.0f));
+                Point<float> q(c.x + R * 0.78f * std::sin(am), c.y - R * 0.78f * std::cos(am));
+                Colour fc = lit > 0 ? Colours::white.withAlpha(0.20f * lit) : Colours::black.withAlpha(-0.22f * lit);
+                g.setGradientFill(ColourGradient(fc, q.x, q.y, fc.withAlpha(0.0f), c.x, c.y, true));
+                g.fillEllipse(Rectangle<float>(R * 1.1f, R * 1.1f).withCentre(q));
+            }
+            /* fine machining lines across the top, a fingerprint's dull patch now and then */
+            g.setColour(Colours::white.withAlpha(0.035f));
+            for (int i = -6; i <= 6; i++) {
+                float o = (float)i * 4.0f;
+                g.drawLine(c.x - R + o, c.y - R - o * 0.2f, c.x + R + o, c.y + R - o * 0.2f, 0.5f);
+            }
+            if (rr.nextFloat() < 0.3f) {
+                Point<float> q = c.translated((rr.nextFloat() - 0.5f) * R, (rr.nextFloat() - 0.5f) * R);
+                g.setGradientFill(ColourGradient(Colour(0x22101010), q.x, q.y, Colour(0x00101010), q.x + R * 0.5f, q.y, true));
+                g.fillEllipse(Rectangle<float>(R, R * 0.8f).withCentre(q));
+            }
         }
-        g.setColour(Colours::white.withAlpha(0.35f));
+        /* the edges: the rounded corners and the lower right catching a hard line of light */
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.55f), c.x - R, c.y - R, Colours::white.withAlpha(0.05f), c.x, c.y, false));
+        g.strokePath(hex, PathStrokeType(1.0f));
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.0f), c.x, c.y, Colours::white.withAlpha(0.45f), c.x + R * 0.8f, c.y + R * 0.8f, false));
         g.strokePath(hex, PathStrokeType(0.8f));
-        /* the collar: a raised ring, its edge bright on top, a dark groove inside */
-        const float rc = 17.0f;
-        g.setGradientFill(ColourGradient(Colour(0xfff6f7f8), c.x - rc * 0.6f, c.y - rc * 0.8f, Colour(0xff4a4d51), c.x + rc * 0.6f, c.y + rc * 0.8f, false));
-        g.fillEllipse(Rectangle<float>(2 * rc, 2 * rc).withCentre(c));
-        g.setColour(Colour(0xff1a1b1d));
-        g.drawEllipse(Rectangle<float>(2 * rc - 5.0f, 2 * rc - 5.0f).withCentre(c), 1.4f);
-        g.setGradientFill(ColourGradient(Colour(0xff9a9da1), c.x - 8.0f, c.y - 9.0f, Colour(0xff2c2e31), c.x + 8.0f, c.y + 9.0f, false));
-        g.fillEllipse(Rectangle<float>(24.0f, 24.0f).withCentre(c));
-        /* the hole, and the contact deep inside */
-        g.setColour(Colour(0xff040404));
-        g.fillEllipse(Rectangle<float>(17.0f, 17.0f).withCentre(c));
-        g.setColour(Colour(0xff3a3b3e));
-        g.drawEllipse(Rectangle<float>(9.0f, 9.0f).withCentre(c.translated(0.6f, 1.2f)), 1.0f);
-        g.setColour(Colours::white.withAlpha(0.10f));
-        g.drawEllipse(Rectangle<float>(17.0f, 17.0f).withCentre(c.translated(0.3f, 0.6f)), 0.8f);
-        /* use: the faces a little dulled, a speck of dust */
-        if (rr.nextFloat() < 0.5f) {
-            float a = rr.nextFloat() * 6.28f;
-            g.setColour(Colour(0xff8a8478).withAlpha(0.25f));
-            g.fillEllipse(Rectangle<float>(1.2f, 1.2f).withCentre(c.translated(22.0f * std::sin(a), -22.0f * std::cos(a))));
+        /* the bushing: polished, rising out of the nut - a bright rim lit top left, its shadow on the nut */
+        const float rb = 21.0f;
+        g.setColour(Colours::black.withAlpha(0.45f));
+        g.fillEllipse(Rectangle<float>(2 * rb + 2.0f, 2 * rb + 2.0f).withCentre(c.translated(1.2f, 2.0f)));
+        g.setGradientFill(ColourGradient(grey(238, 3), c.x - rb * 0.7f, c.y - rb * 0.75f, grey(58, 2), c.x + rb * 0.7f, c.y + rb * 0.75f, false));
+        g.fillEllipse(Rectangle<float>(2 * rb, 2 * rb).withCentre(c));
+        g.setColour(Colours::white.withAlpha(0.35f));
+        g.drawEllipse(Rectangle<float>(2 * rb - 1.6f, 2 * rb - 1.6f).withCentre(c), 0.7f);
+        /* the step down inside it: lit the other way (it is a hollow) */
+        const float rs = rb * 0.87f;
+        g.setGradientFill(ColourGradient(grey(40, 1), c.x - rs * 0.7f, c.y - rs * 0.7f, grey(205, 3), c.x + rs * 0.7f, c.y + rs * 0.8f, false));
+        g.fillEllipse(Rectangle<float>(2 * rs, 2 * rs).withCentre(c));
+        const float rl = rs * 0.93f;
+        g.setGradientFill(ColourGradient(grey(150, 2), c.x - rl * 0.6f, c.y - rl * 0.7f, grey(52, 1), c.x + rl * 0.6f, c.y + rl * 0.7f, false));
+        g.fillEllipse(Rectangle<float>(2 * rl, 2 * rl).withCentre(c));
+        /* the hole: wide and deep, the sleeve's edge a faint ring inside */
+        const float rh = rb * 0.70f;
+        g.setGradientFill(ColourGradient(Colour(0xff000000), c.x + 1.0f, c.y + 1.5f, Colour(0xff151515), c.x + rh, c.y + rh, true));
+        g.fillEllipse(Rectangle<float>(2 * rh, 2 * rh).withCentre(c));
+        g.setColour(Colour(0xff2c2c2c));
+        g.drawEllipse(Rectangle<float>(rh * 1.1f, rh * 1.1f).withCentre(c.translated(0.8f, 1.6f)), 0.9f);
+        /* dust settled at the nut's foot */
+        for (int i = 0, n = 1 + rr.nextInt(3); i < n; i++) {
+            float a = rr.nextFloat() * 6.28f, q = R * (0.75f + 0.2f * rr.nextFloat());
+            g.setColour(Colour(0xffa8a196).withAlpha(0.25f + 0.2f * rr.nextFloat()));
+            g.fillEllipse(Rectangle<float>(0.9f, 0.9f).withCentre(c.translated(q * std::sin(a), -q * std::cos(a))));
         }
     }
     void mouseDown(const juce::MouseEvent &e) override
@@ -1312,6 +1340,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     using namespace juce;
     auto face = Rectangle<float>(CHEEK, 0, IW, (float)H);
     drawPanelFace(g, face, sc);
+    g.setColour(juce::Colours::black.withAlpha(0.42f));   /* (the instrument's deep black anodising, in a dim room) */
+    g.fillRect(face);
     lay::Rec rec;
     static const bool check = std::getenv("HOLZWEG_LAYCHECK") != nullptr;
     if (check) lay::rec = &rec;
@@ -1456,6 +1486,19 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         std::fprintf(stderr, "LAYOUT: %d problems\n", lay::report(rec));
     }
     rvart::wear(g, face, 1.0f / sc, {at[P_CUTOFF], at[P_TEMPO], at[P_FOLD], at[P_BLEND], at[P_VCO_FREQ]}, keepOut, knobs);
+    /* the mood of a dim studio: the lamp's soft pool on the left half, the far right and the corners falling into the dark */
+    {
+        ColourGradient v(Colours::transparentBlack, X(0.36f), Y(0.42f), Colours::black.withAlpha(0.55f), X(1.02f), Y(1.1f), true);
+        v.addColour(0.45, Colours::black.withAlpha(0.08f));
+        g.setGradientFill(v);
+        g.fillRect(face);
+        ColourGradient top(Colours::black.withAlpha(0.22f), 0, 0, Colours::transparentBlack, 0, Y(0.16f), false);
+        g.setGradientFill(top);
+        g.fillRect(face.withHeight(Y(0.16f)));
+        ColourGradient bot(Colours::transparentBlack, 0, Y(0.86f), Colours::black.withAlpha(0.25f), 0, (float)H, false);
+        g.setGradientFill(bot);
+        g.fillRect(face.withTop(Y(0.86f)));
+    }
     /* the walnut cheeks */
     drawWood(g, Rectangle<float>(0, 0, CHEEK, (float)H), 11);
     drawWood(g, Rectangle<float>((float)W - CHEEK, 0, CHEEK, (float)H), 23);
