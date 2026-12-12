@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Host clock: the sequence now starts with the DAW's transport in Bitwig (and other hosts that send a quiet plugin to sleep) - HOLZWEG tells the host it never stops sounding, so it stays awake for PLAY.
 
 ## 1.0.0
 - HOLZWEG: the first version - a parallel generative synthesizer in the spirit of the Moog Labyrinth.
