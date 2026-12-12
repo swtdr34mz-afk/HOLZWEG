@@ -147,7 +147,10 @@ Image spunCap(float dc, juce::uint32 variant)
     long ck = (long)std::lround(dc * 10.0f) * 100000L + (long)(variant % 99991u);
     if (auto it = capCache->find(ck); it != capCache->end()) return it->second;
     Rng rv(variant * 2654435761u + 0x51EDu);
-    const float bright = 1.0f + rv.bi() * 0.04f, warm = rv.bi() * 0.02f, wedge = rv.bi() * 0.10f;
+    const float bright = 1.0f + rv.bi() * 0.07f, warm = rv.bi() * 0.03f, wedge = rv.bi() * 0.24f;
+    /* how this cap has lived: its shine (a dull, rubbed cap throws softer, weaker quarters), one quarter brighter
+       than its twin (the cap sits a hair tilted), the wedges wider or narrower */
+    const float contrast = 0.62f + 0.38f * rv.next(), asym = rv.bi() * 0.22f, sharp = 0.7f + 0.9f * rv.next();
     const float size = dc + 4.0f;
     Image img(Image::ARGB, (int)(size * SCALE), (int)(size * SCALE), true);
     juce::Graphics g(img);
@@ -166,9 +169,10 @@ Image spunCap(float dc, juce::uint32 variant)
         float q = std::cos(2.0f * (t0 - a0));
         float lit = 0.5f + 0.5f * q;
         lit = lit * lit * (3.0f - 2.0f * lit);
-        lit = lit * lit * (3.0f - 2.0f * lit);
+        lit = std::pow(lit * lit * (3.0f - 2.0f * lit), sharp);
+        lit *= 1.0f + asym * std::cos(t0 - a0);
         float streak = rng.bi() * 0.06f;
-        float v = juce::jlimit(0.0f, 1.0f, 0.06f + 0.92f * lit + streak);
+        float v = juce::jlimit(0.0f, 1.0f, 0.5f + (0.06f + 0.92f * lit - 0.5f) * contrast + streak);
         juce::Path w;
         w.addPieSegment(cap, t0, t1, 0.0f);
         g.setColour(tint(96.0f + 152.0f * v, 99.0f + 151.0f * v, 103.0f + 150.0f * v));
@@ -199,6 +203,19 @@ Image spunCap(float dc, juce::uint32 variant)
             g.fillEllipse(fx - fw, fy - fw * 0.8f, 2 * fw, 1.6f * fw);
             g.setColour(Colour(0x0d000000));
             for (float r = 1.0f; r < fw; r += 0.85f) g.drawEllipse(fx - r, fy - r * 0.78f, 2 * r, 1.56f * r, 0.25f);
+        }
+        /* a fingers' dull, greyish film on part of it, or a polished, brighter spot where a thumb turns it */
+        {
+            float fx = cx + rv.bi() * rc * 0.5f, fy = cy + rv.bi() * rc * 0.5f, fw = rc * (0.35f + 0.5f * rv.next());
+            Colour fc = rv.next() < 0.55f ? Colour(0x1e8a8780) : Colour(0x18ffffff);
+            g.setGradientFill(juce::ColourGradient(fc, fx, fy, fc.withAlpha((juce::uint8)0), fx + fw, fy, true));
+            g.fillEllipse(fx - fw, fy - fw, 2 * fw, 2 * fw);
+        }
+        /* straight scratches across the grain: a key, a ring, a screwdriver - few, each its own */
+        for (int i = 0, n = (int)(rv.next() * rv.next() * 4.0f); i < n; i++) {
+            float a = rv.next() * PI, ox = rv.bi() * rc * 0.5f, oy = rv.bi() * rc * 0.5f, len = rc * (0.3f + 0.6f * rv.next());
+            g.setColour((rv.next() < 0.7f ? Colour(0xffffffff) : Colour(0xff000000)).withAlpha(0.07f + 0.1f * rv.next()));
+            g.drawLine(cx + ox - std::cos(a) * len * 0.5f, cy + oy - std::sin(a) * len * 0.5f, cx + ox + std::cos(a) * len * 0.5f, cy + oy + std::sin(a) * len * 0.5f, 0.3f);
         }
         for (int i = 0, n = (int)(rv.next() * 3.0f); i < n; i++) {
             float a = rv.next() * 2.0f * PI, rr = rc * rv.next() * 0.9f, sz = 0.15f + rv.next() * 0.2f;
