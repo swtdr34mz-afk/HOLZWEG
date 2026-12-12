@@ -71,30 +71,29 @@ struct Eg {
 };
 
 /* SPACE: one knob for a whole room, in the manner of a modern "space" reverb - an eight-line feedback delay network
- * behind a predelay and four diffusers, its lines breathing a little (modulated reads), the highs damped in the loop.
+ * behind six short diffusers (no predelay: the room starts with the note, the rhythm stays as it is), its lines
+ * breathing a little (modulated reads), the highs damped in the loop.
  * The knob moves everything at once: from a short, quiet room near zero, through a wide hall, to a long blooming
  * space at the top - its level kept in taste (the dry sound always stays). Stereo out of the mono voice. */
 struct Space {
     static constexpr int NL = 8;
     float sr = 48000.0f;
-    std::vector<float> line[NL], pre, ap[4];
-    int wp[NL] = {}, preW = 0, apW[4] = {};
+    std::vector<float> line[NL], ap[6];
+    int wp[NL] = {}, apW[6] = {};
     float lp[NL] = {}, lfo = 0.0f;
     float x = 0.0f;                                  /* the knob, smoothed */
     static constexpr float LEN[NL] = {29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 59.9f, 67.1f, 73.3f};
-    static constexpr float APL[4] = {4.7f, 3.6f, 12.7f, 9.3f};
+    static constexpr float APL[6] = {1.9f, 2.9f, 3.7f, 5.3f, 7.1f, 8.9f};
     void prepare(float s)
     {
         sr = s;
         for (int i = 0; i < NL; i++) line[i].assign((size_t)(0.11f * sr) + 8, 0.0f);
-        pre.assign((size_t)(0.07f * sr) + 4, 0.0f);
-        for (int i = 0; i < 4; i++) ap[i].assign((size_t)(APL[i] * 0.0013f * sr) + 4, 0.0f);
+        for (int i = 0; i < 6; i++) ap[i].assign((size_t)(APL[i] * 0.001f * sr) + 1, 0.0f);
         clear();
     }
     void clear()
     {
         for (auto &l : line) std::fill(l.begin(), l.end(), 0.0f);
-        std::fill(pre.begin(), pre.end(), 0.0f);
         for (auto &a : ap) std::fill(a.begin(), a.end(), 0.0f);
         for (float &v : lp) v = 0.0f;
     }
@@ -112,27 +111,24 @@ struct Space {
     {
         if (knob <= 0.0005f && x <= 0.0005f) { x = 0.0f; return; }
         const float k = 1.0f - std::exp(-1.0f / (0.08f * sr));
-        float mix = 0, size = 1, preMs = 4, damp = 0.5f, diff = 0.6f, mod = 0, g[NL] = {};
+        float mix = 0, size = 1, damp = 0.5f, diff = 0.6f, mod = 0, g[NL] = {};
         for (int i = 0; i < n; i++) {
             x += (knob - x) * k;
             if ((i & 15) == 0) {
                 /* what the knob means, all at once (worked out every 16 samples) */
                 mix = 0.55f * std::pow(x, 0.75f);
-                size = 0.45f + 0.85f * x;
+                size = 0.35f + 0.75f * x;
                 const float t60 = 0.7f * std::pow(20.0f, std::pow(x, 1.2f));         /* 0.7 s .. 14 s */
-                preMs = 4.0f + 46.0f * x;
                 damp = 1.0f - std::exp(-2.0f * PI * (11000.0f - 5500.0f * x) / sr);
-                diff = 0.55f + 0.2f * x;
+                diff = 0.62f + 0.12f * x;
                 mod = (0.15f + 1.6f * x) * 0.001f * sr;
                 for (int l = 0; l < NL; l++) g[l] = std::pow(10.0f, -3.0f * LEN[l] * 0.001f * size / t60);
             }
             lfo += 0.31f / sr;
             if (lfo >= 1.0f) lfo -= 1.0f;
             float in = L[i];
-            pre[(size_t)preW] = in;
-            float s = rd(pre, preW, preMs * 0.001f * sr);
-            if (++preW >= (int)pre.size()) preW = 0;
-            for (int a = 0; a < 4; a++) {                   /* the diffusers: the attack smeared into a cloud */
+            float s = in;                                    /* (no predelay: the room starts with the note) */
+            for (int a = 0; a < 6; a++) {                   /* the diffusers: the attack smeared into a cloud */
                 auto &b = ap[(size_t)a];
                 float d = b[(size_t)apW[a]];
                 float v = s + diff * d;
@@ -155,8 +151,9 @@ struct Space {
                 line[l][(size_t)wp[l]] = 1.8f * softT(w * (1.0f / 1.8f));
                 if (++wp[l] >= (int)line[l].size()) wp[l] = 0;
             }
-            float wl = o[0] - o[2] + o[4] - o[6] + 0.5f * (o[1] - o[7]);
-            float wr = o[1] - o[3] + o[5] - o[7] + 0.5f * (o[2] - o[6]);
+            /* the output: the lines, and the diffused sound itself at once, so the room has no gap before it */
+            float wl = o[0] - o[2] + o[4] - o[6] + 0.5f * (o[1] - o[7]) + 0.45f * s;
+            float wr = o[1] - o[3] + o[5] - o[7] + 0.5f * (o[2] - o[6]) + 0.45f * s;
             const float dry = 1.0f - 0.22f * x;
             L[i] = in * dry + wl * mix;
             R[i] = R[i] * dry + wr * mix;
