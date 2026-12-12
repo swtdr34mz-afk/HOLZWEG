@@ -13,6 +13,7 @@ using juce::Image;
 namespace mknob {
 namespace {
 constexpr float PI = 3.14159265f;
+inline float deg(float d) { return d * PI / 180.0f; }
 constexpr float LIGHT = -2.36f;          /* (KONSEQUENT 73's light for its cap's wedges) */
 constexpr float LAMP = -0.79f;           /* the lamp, as on HOLZWEG's panel: top left (radians, 0 up, clockwise) */
 struct Rng {
@@ -279,31 +280,106 @@ void drawBig(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce
 
 void drawSmall(juce::Graphics &g, juce::Point<float> c, float d, float angle, juce::uint32 seed)
 {
+    /* as on the photos: a small matte black plastic cylinder, seen a little from the front - its flat top, its finely
+       knurled side below it, a thin metal washer at its foot, a short white bar on the top */
     const float R = d * 0.5f;
-    auto body = flutes(c, R, 9, 0.035f, angle);
-    juce::DropShadow(Colour(0xc0000000), (int)(R * 0.45f), {0, (int)(R * 0.16f) + 2}).drawForPath(g, body);
-    g.setGradientFill(juce::ColourGradient(Colour(0xff2a2b2e), c.x - R * 0.5f, c.y - R * 0.6f, Colour(0xff040405), c.x + R * 0.6f, c.y + R * 0.7f, false));
-    g.fillPath(body);
+    Rng rv(seed * 2246822519u + 9u);
+    const juce::Point<float> top = c.translated(-R * 0.04f, -R * 0.20f), foot = c.translated(R * 0.10f, R * 0.34f);
+    /* the shadow, down and to the right */
+    g.setColour(Colour(0x90000000));
+    g.fillEllipse(foot.x - R * 1.05f + R * 0.18f, foot.y - R * 0.70f + R * 0.30f, R * 2.2f, R * 1.7f);
+    juce::DropShadow(Colour(0x70000000), (int)(R * 0.5f), {(int)(R * 0.15f), (int)(R * 0.3f)}).drawForPath(g, [&] { juce::Path s; s.addEllipse(foot.x - R, foot.y - R * 0.9f, 2 * R, 1.8f * R); return s; }());
+    /* the washer at its foot: a thin ring, a hair of light along its edge */
+    {
+        juce::Rectangle<float> w(foot.x - R * 1.13f, foot.y - R * 0.86f, R * 2.26f, R * 1.72f);
+        g.setColour(Colour(0xff0b0b0c));
+        g.fillEllipse(w);
+        juce::Path rim;
+        rim.addCentredArc(w.getCentreX(), w.getCentreY(), w.getWidth() * 0.5f, w.getHeight() * 0.5f, 0.0f, deg(110.0f), deg(250.0f), true);
+        g.setColour(Colour(0xffaeb0b2).withAlpha(0.55f));
+        g.strokePath(rim, juce::PathStrokeType(0.9f));
+        juce::Path rim2;
+        rim2.addCentredArc(w.getCentreX(), w.getCentreY(), w.getWidth() * 0.5f, w.getHeight() * 0.5f, 0.0f, deg(-80.0f), deg(60.0f), true);
+        g.setColour(Colour(0xff9a9c9e).withAlpha(0.45f));
+        g.strokePath(rim2, juce::PathStrokeType(0.7f));
+    }
+    /* the side: from the top's circle down to the foot's, knurled */
+    juce::Path side;
+    {
+        const int M = 64;
+        for (int i = 0; i <= M; i++) {                          /* the top's back half, then the foot's front half */
+            float a = deg(-90.0f) + deg(180.0f) * (float)i / (float)M;
+            juce::Point<float> q(top.x + R * std::sin(a - deg(90.0f)) * -1.0f, top.y - R * std::cos(a - deg(90.0f)) * -1.0f);
+            (void)q;
+        }
+        side.addEllipse(top.x - R, top.y - R, 2 * R, 2 * R);
+        side.addEllipse(foot.x - R * 0.97f, foot.y - R * 0.97f, R * 1.94f, R * 1.94f);
+        juce::Path hull;
+        hull.startNewSubPath(top.x - R, top.y);
+        hull.lineTo(foot.x - R * 0.97f, foot.y);
+        hull.lineTo(foot.x + R * 0.97f, foot.y);
+        hull.lineTo(top.x + R, top.y);
+        hull.closeSubPath();
+        side.addPath(hull);
+        side.setUsingNonZeroWinding(true);
+    }
+    g.setGradientFill(juce::ColourGradient(Colour(0xff1c1d1f), foot.x - R, foot.y, Colour(0xff060607), foot.x + R, foot.y, false));
+    g.fillPath(side);
     {
         juce::Graphics::ScopedSaveState ss(g);
-        g.reduceClipRegion(body);
-        /* the dome's gloss: a bright soft spot top left, a broad dull sheen below */
-        g.setGradientFill(juce::ColourGradient(Colour(0x80ffffff), c.x - R * 0.4f, c.y - R * 0.45f, Colour(0x00ffffff), c.x - R * 0.05f, c.y - R * 0.05f, true));
-        g.fillEllipse(c.x - R * 0.85f, c.y - R * 0.9f, R * 0.95f, R * 0.85f);
-        g.setGradientFill(juce::ColourGradient(Colour(0x22ffffff), c.x + R * 0.2f, c.y + R * 0.55f, Colour(0x00ffffff), c.x + R * 0.2f, c.y + R * 0.95f, true));
-        g.fillEllipse(c.x - R * 0.5f, c.y + R * 0.25f, R * 1.2f, R * 0.6f);
-        Rng rv(seed * 2246822519u + 9u);
-        for (int i = 0, n = 1 + (int)(rv.next() * 3.0f); i < n; i++) {
-            float a = angle + rv.next() * 2.0f * PI, rr = R * (0.4f + 0.5f * rv.next()), sz = 0.2f + 0.25f * rv.next();
-            g.setColour(Colour(0xffd6d3cb).withAlpha(0.18f + 0.25f * rv.next()));
-            g.fillEllipse(c.x + rr * std::sin(a) - sz, c.y - rr * std::cos(a) - sz, 2 * sz, 2 * sz);
+        g.reduceClipRegion(side);
+        /* the knurls: fine ridges down the side, each catching a little light by where it faces */
+        const int K = 44;
+        for (int i = 0; i < K; i++) {
+            float a = 2.0f * PI * ((float)i + 0.5f) / (float)K;
+            float sx = std::sin(a), sy = std::cos(a);
+            if (sy < -0.15f) continue;                           /* (only the front half shows) */
+            float face = 0.5f + 0.5f * std::cos(a - deg(235.0f));
+            float al = 0.10f + 0.42f * face * face;
+            juce::Point<float> p0(top.x + R * sx, top.y + R * sy * 0.62f), p1(foot.x + R * 0.97f * sx, foot.y + R * 0.97f * sy * 0.62f);
+            g.setColour(Colour(0xffffffff).withAlpha(al));
+            g.drawLine(p0.x, p0.y, p1.x, p1.y, 0.55f);
+            g.setColour(Colour(0xff000000).withAlpha(0.6f));
+            g.drawLine(p0.x + 0.9f, p0.y, p1.x + 0.9f, p1.y, 0.5f);
         }
+        /* the side's sheen: soft, broad, left of the front */
+        g.setGradientFill(juce::ColourGradient(Colour(0x1effffff), foot.x - R * 0.55f, foot.y + R * 0.1f, Colour(0x00ffffff), foot.x - R * 0.1f, foot.y + R * 0.1f, false));
+        g.fillRect(foot.x - R, top.y, R, foot.y - top.y + R);
     }
-    g.setGradientFill(juce::ColourGradient(Colour(0x60ffffff), c.x - R, c.y - R, Colour(0x06ffffff), c.x + R * 0.4f, c.y + R * 0.4f, false));
-    g.strokePath(body, juce::PathStrokeType(0.8f));
-    /* the white line from the middle to the edge */
-    const float sx = std::sin(angle), sy = -std::cos(angle);
-    g.setColour(Colour(0xfff4f3ef));
-    g.drawLine(c.x + sx * R * 0.42f, c.y + sy * R * 0.42f, c.x + sx * R * 0.86f, c.y + sy * R * 0.86f, juce::jmax(1.8f, R * 0.12f));
+    /* the top: flat matte plastic, a soft bevel round it, the knurls just showing at its rim */
+    juce::Rectangle<float> tr(top.x - R, top.y - R, 2 * R, 2 * R);
+    g.setGradientFill(juce::ColourGradient(Colour(0xff2b2c2f), tr.getX() + R * 0.3f, tr.getY() + R * 0.2f, Colour(0xff0f1011), tr.getRight() - R * 0.2f, tr.getBottom(), false));
+    g.fillEllipse(tr);
+    g.setGradientFill(juce::ColourGradient(Colour(0x40ffffff), tr.getX(), tr.getY(), Colour(0x00ffffff), tr.getCentreX(), tr.getCentreY(), false));
+    g.drawEllipse(tr.reduced(0.7f), 1.2f);
+    g.setColour(Colour(0xff050506));
+    g.drawEllipse(tr.reduced(R * 0.12f), 0.6f);
+    for (int i = 0; i < 60; i++) {                                /* the rim's serration */
+        float a = 2.0f * PI * (float)i / 60.0f;
+        g.setColour(Colour(0xff000000).withAlpha(0.35f));
+        g.drawLine(top.x + R * 0.90f * std::sin(a), top.y - R * 0.90f * std::cos(a), top.x + R * 0.99f * std::sin(a), top.y - R * 0.99f * std::cos(a), 0.4f);
+    }
+    /* use: specks of dust and a polished thumb mark */
+    for (int i = 0, n = 2 + (int)(rv.next() * 4.0f); i < n; i++) {
+        float a = rv.next() * 2.0f * PI, rr = R * 0.8f * rv.next(), sz = 0.18f + 0.22f * rv.next();
+        g.setColour(Colour(0xffcfcac0).withAlpha(0.22f + 0.25f * rv.next()));
+        g.fillEllipse(top.x + rr * std::sin(a) - sz, top.y - rr * std::cos(a) - sz, 2 * sz, 2 * sz);
+    }
+    if (rv.next() < 0.5f) {
+        g.setGradientFill(juce::ColourGradient(Colour(0x14ffffff), top.x - R * 0.2f, top.y - R * 0.2f, Colour(0x00ffffff), top.x + R * 0.3f, top.y, true));
+        g.fillEllipse(tr.reduced(R * 0.25f));
+    }
+    /* the white bar on the top, by the edge */
+    {
+        const float sx = std::sin(angle), sy = -std::cos(angle);
+        juce::Path bar;
+        bar.addRoundedRectangle(-R * 0.13f, -R * 0.88f, R * 0.26f, R * 0.36f, R * 0.05f);
+        bar.applyTransform(juce::AffineTransform::rotation(angle).translated(top.x, top.y));
+        g.setColour(Colour(0xffefeeea));
+        g.fillPath(bar);
+        g.setColour(Colour(0x30000000));
+        g.strokePath(bar, juce::PathStrokeType(0.4f));
+        (void)sx; (void)sy;
+    }
 }
 } // namespace mknob

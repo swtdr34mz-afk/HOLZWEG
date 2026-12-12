@@ -145,7 +145,7 @@ public:
     {
         bipolar = PARAMS[p].lo < 0;
     }
-    static juce::Rectangle<float> boundsAt(float x, float y, float capD) { const float s = capD + 24.0f; return juce::Rectangle<float>(s, s).withCentre({x, y}); }
+    static juce::Rectangle<float> boundsAt(float x, float y, float capD) { const float s = capD + (capD > 60.0f ? 24.0f : 34.0f); return juce::Rectangle<float>(s, s).withCentre({x, y}); }
     juce::Rectangle<float> cap() const { return getLocalBounds().toFloat().withSizeKeepingCentre(d, d); }
     float angleNow() const
     {
