@@ -43,6 +43,10 @@ public:
                   B_ROTATE_RESET, B_WRITE_SHIFT, B_WRITE_RESET, B_CHAIN_OFS, B_CHAIN_OFS_RESET, B_RECALL };
     void button(Button b, int seq = 0);
     void toggleBit(int cell);                /* a click on a bit's light: 0..7 SEQ1, 8..15 SEQ2 */
+    /* the EDIT view: a cell's voltage (-1000..1000), lock (0/1), skip chance (0..100), ratchets (0..3), bit (0/1) */
+    enum CellWhat { CELL_CV, CELL_LOCK, CELL_SKIP, CELL_RAT, CELL_BIT };
+    void setCell(int what, int seq, int cell, int v);
+    static float cellVolts(const Program &p, const SeqMem &m, int seq, int cell);
     /* the host's transport */
     void host(bool playing, double ppq, double bpm);
     void render(float *L, float *R, int n);

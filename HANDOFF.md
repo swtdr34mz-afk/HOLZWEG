@@ -34,3 +34,10 @@
 
 ## 12.12.2026 night: host clock in Bitwig
 - Bug report (Discord, Linux/Bitwig, 1.0.0): host clock on, transport PLAY, the sequence does not run. Engine is fine (host clock gives steps and sound in a test harness); cause: tail 6 s, Bitwig puts a plugin to sleep when nothing comes in and the tail is over, and transport start does not wake it. Fix: infinite tail (CLAP: INT32_MAX samples). Needs a real check in Bitwig after the release.
+
+## 13.12.2026: EDIT view (branch `edit-view`)
+- `src/ui/EditView.*` over the panel (EDIT/PANEL key under the panel, `proc.uiView` 1 = EDIT), look from `src/ui/EditLook.h` (HERZRASEN's EDIT, shared with U-BOOT).
+- Per cell in `SeqMem` (saved after the first 20 numbers of the seq/buffer text, older versions ignore them): `lock` (CORRUPT skips the cell), `skip` (chance a trigger is skipped), `rat` (0..3 more triggers spread over the measured step). Engine `setCell` via the processor's `C_CELL`, `Engine::cellVolts` for the note names. Tests in `tests/engine_tests.cpp`.
+- Snapshot: `HOLZWEG_VIEW=1` EDIT view, `HOLZWEG_NOMENU=1` skips the right-click menus (no display), EDIT layout check.
+- Bottom keys moved 60 px left for EDIT (screw beside ? stays free).
+- Open: homepage manual (content.py) still without the EDIT line; real test in a DAW.

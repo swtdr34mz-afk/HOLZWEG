@@ -197,6 +197,8 @@ struct Engine::Impl {
     int rot[2] = {0, 0};
     float cvOut[2] = {0.0f, 0.0f};
     int trigLeft[2] = {0, 0};
+    /* the steps' lengths (measured between clock edges) and the ratchets still to come */
+    int since[2] = {0, 0}, per[2] = {4096, 4096}, ratLeft[2] = {0, 0}, ratGap[2] = {0, 0}, ratIn[2] = {0, 0};
     float edgePrev[6] = {};      /* clock1, clock2, flip1, flip2, trigger, eg2 trig, (reset) */
     float resetPrev = 0.0f;
 
@@ -290,6 +292,7 @@ struct Engine::Impl {
         if (kc <= 0.001f) return;
         int cs, cb;
         cell(s, writeCell(s), cs, cb);
+        if ((e.mem.lock[cs] >> cb) & 1) return;              /* (locked in the EDIT view) */
         float pv = kc <= 0.5f ? 0.5f * kc : 0.25f + 0.5f * (kc - 0.5f);
         float pb = kc > 0.5f ? kc - 0.5f : 0.0f;
         if (bitAt(cs, cb) && (rndF(rng) * 0.5f + 0.5f) < pv)
@@ -322,10 +325,17 @@ struct Engine::Impl {
             int cs, cb;
             cell(ss, playCell(ss), cs, cb);
             cvOut[ss] = seqVolts(ss);
-            if (bitAt(cs, cb)) {
+            const int sk = e.mem.skip[cs][cb];
+            if (bitAt(cs, cb) && (sk == 0 || (rndF(rng) * 0.5f + 0.5f) * 100.0f >= (float)sk)) {
                 trigLeft[ss] = (int)(0.005f * srOS);
                 fired = true;
-            }
+                /* ratchets: more triggers spread over the step */
+                const int r = std::min(3, (int)e.mem.rat[cs][cb]);
+                ratLeft[ss] = r;
+                ratGap[ss] = r > 0 ? std::max(64, per[chained() ? 0 : ss] / (r + 1)) : 0;
+                ratIn[ss] = ratGap[ss];
+            } else
+                ratLeft[ss] = 0;
         };
         if (chained()) {
             bool f1 = false;
@@ -523,6 +533,44 @@ void Engine::button(Button b, int s)
     }
 }
 
+void Engine::setCell(int what, int seq, int c, int v)
+{
+    if (seq < 0 || seq > 1 || c < 0 || c > 7) return;
+    switch (what) {
+    case CELL_CV: mem.cv[seq][c] = (int16_t)std::clamp(v, -1000, 1000); break;
+    case CELL_LOCK: mem.lock[seq] = (uint8_t)(v ? mem.lock[seq] | (1 << c) : mem.lock[seq] & ~(1 << c)); break;
+    case CELL_SKIP: mem.skip[seq][c] = (uint8_t)std::clamp(v, 0, 100); break;
+    case CELL_RAT: mem.rat[seq][c] = (uint8_t)std::clamp(v, 0, 3); break;
+    case CELL_BIT: if (d->bitAt(seq, c) != (v != 0)) d->setBit(seq, c, v != 0); break;
+    default: break;
+    }
+    d->wake = true;
+}
+
+/* a cell's voltage as the sequencer sends it (CV RANGE, the polarity, the quantizer; no keyboard): volts */
+float Engine::cellVolts(const Program &p, const SeqMem &m, int seq, int c)
+{
+    seq = seq ? 1 : 0;
+    c &= 7;
+    float r = std::pow(p.p[seq ? P_RANGE2 : P_RANGE1] * 0.001f, 1.6f);
+    float v = m.cv[seq][c] * 0.005f * r;
+    if (p.p[P_UNIPOLAR]) v = (v + 5.0f * r) * 0.5f;
+    int q = p.p[P_QUANT];
+    if (q > 0 && q < NSCALE) {
+        float semis = v * 12.0f;
+        int base = (int)std::floor(semis), best = base;
+        float bestD = 1e9f;
+        for (int k = base - 6; k <= base + 6; k++) {
+            int pc = ((k % 12) + 12) % 12;
+            if (!((SCALE_SET[q] >> pc) & 1)) continue;
+            float dd = std::fabs((float)k - semis);
+            if (dd < bestD) { bestD = dd; best = k; }
+        }
+        v = (float)best / 12.0f;
+    }
+    return v;
+}
+
 void Engine::toggleBit(int cell)
 {
     if (cell < 0 || cell > 15) return;
@@ -632,6 +680,13 @@ void Engine::render(float *L, float *R, int n)
             D.o[O_CLOCK] = clockGate;
             float c1 = D.in(I_CLOCK1, clockGate), c2 = D.in(I_CLOCK2, c1);
             bool e1 = D.rising(0, c1), e2 = D.rising(1, c2);
+            for (int s = 0; s < 2; s++) {
+                if (s ? e2 : e1) {
+                    if (D.since[s] > 16) D.per[s] = D.since[s];
+                    D.since[s] = 0;
+                } else if (D.since[s] < (1 << 28))
+                    D.since[s]++;
+            }
             if (D.rising(2, D.in(I_FLIP1, 0.0f))) D.flip(0);
             if (D.rising(3, D.in(I_FLIP2, 0.0f))) D.flip(1);
             {
@@ -651,6 +706,13 @@ void Engine::render(float *L, float *R, int n)
                     if (f1 || f2) D.trigEgs(f1 ? 1.0f : 0.0f, f2 ? 1.0f : 0.0f);
                 }
             }
+            for (int s = 0; s < 2; s++)
+                if (D.ratLeft[s] > 0 && --D.ratIn[s] <= 0) {
+                    D.ratLeft[s]--;
+                    D.ratIn[s] = D.ratGap[s];
+                    D.trigLeft[s] = (int)(0.005f * D.srOS);
+                    D.trigEgs(s == 0 ? 1.0f : 0.0f, s == 1 ? 1.0f : 0.0f);
+                }
             for (int s = 0; s < 2; s++) {
                 D.o[s ? O_SEQ2CV : O_SEQ1CV] = D.cvOut[s];
                 D.o[s ? O_SEQ2TRIG : O_SEQ1TRIG] = D.trigLeft[s] > 0 ? 5.0f : 0.0f;

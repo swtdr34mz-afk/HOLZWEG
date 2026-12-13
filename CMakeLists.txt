@@ -76,7 +76,7 @@ juce_add_binary_data(HolzwegData SOURCES
 target_sources(Holzweg PRIVATE
     swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    src/ui/Look.cpp src/ui/Render.cpp src/ui/MoogKnob.cpp src/ui/Keys.cpp
+    src/ui/Look.cpp src/ui/Render.cpp src/ui/MoogKnob.cpp src/ui/Keys.cpp src/ui/EditView.cpp
     dsp/Engine.cpp
     dsp/Params.cpp
     dsp/Presets.cpp
@@ -113,7 +113,7 @@ clap_juce_extensions_plugin(TARGET Holzweg
 option(HOLZWEG_SNAPSHOT "build HolzwegShot, the editor's picture" OFF)
 if(HOLZWEG_SNAPSHOT)
     juce_add_console_app(HolzwegShot PRODUCT_NAME "HolzwegShot")
-    target_sources(HolzwegShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp src/ui/Render.cpp src/ui/MoogKnob.cpp src/ui/Keys.cpp
+    target_sources(HolzwegShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp src/ui/Render.cpp src/ui/MoogKnob.cpp src/ui/Keys.cpp src/ui/EditView.cpp
         dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp)
     target_include_directories(HolzwegShot PRIVATE dsp src swtd-remote)
     target_compile_definitions(HolzwegShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1

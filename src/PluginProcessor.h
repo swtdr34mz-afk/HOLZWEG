@@ -58,9 +58,11 @@ public:
     int value(int p) const;
     void setValue(int p, int v);
 
-    enum Cmd { C_BUTTON, C_TOGGLE, C_PANIC };
+    enum Cmd { C_BUTTON, C_TOGGLE, C_PANIC, C_CELL };
     void command(Cmd c, int v = 0);
     void button(hw::Engine::Button b, int seq = 0) { command(C_BUTTON, (int)b * 2 + (seq ? 1 : 0)); }
+    /* the EDIT view: a cell's voltage, lock, skip, ratchets or bit (hw::Engine::CellWhat) */
+    void setCell(int what, int seq, int cell, int v) { command(C_CELL, ((what & 7) << 16) | ((seq & 1) << 15) | ((cell & 7) << 12) | ((v + 1000) & 0xfff)); }
 
     /* the patch cables (message thread) */
     std::vector<hw::Cable> cables() const;
