@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- New EDIT view (key under the panel): both sequences cell by cell - gate, voltage with its note, LOCK against CORRUPT, chance, ratchets - plus SNAPSHOT/RECALL, all modulation amounts in one row, the envelopes as curves and the patched cables [minor]
+
+## 1.1.0
+- New EDIT view (key under the panel): both sequences cell by cell - gate, voltage with its note, LOCK against CORRUPT, chance, ratchets - plus SNAPSHOT/RECALL, all modulation amounts in one row, the envelopes as curves and the patched cables
 
 ## 1.0.4
 - MIDI Learn in the plugin itself: right click on a control, "MIDI Learn", move a knob on your controller - works in every DAW (Ableton too) and the Standalone; "Forget MIDI" removes it; saved with the project <!-- no-announce -->
