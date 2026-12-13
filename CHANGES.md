@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->
 
 ## 1.0.1
 - Host clock: the sequence now starts with the DAW's transport in Bitwig (and other hosts that send a quiet plugin to sleep) - HOLZWEG tells the host it never stops sounding, so it stays awake for PLAY.
