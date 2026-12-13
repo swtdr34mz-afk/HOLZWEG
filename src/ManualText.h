@@ -42,6 +42,7 @@ static const swtd::ManLine kManual[] = {
     { 'R', "VOLUME", "The output, and the VCA jack." },
     { 'R', "U MIX 1 LEVEL", "U MIX 1 (the ring mod unless patched) into the utility mixer." },
     { 'R', "SPACE", "HOLZWEG's own reverb, one knob for the whole room. A little: a small room. Halfway: a wide hall. Full: a long, blooming space. No predelay, so the rhythm stays as it is. Right-click: Room (ROOM, HALL, SPACE) and Colour (DARK, WARM, BRIGHT), saved with the patch." },
+    { 'R', "EDIT", "EDIT under the panel: both sequences cell by cell. Per cell its gate (the bit), its voltage as a bar (drag; the note it plays is written above), LOCK (CORRUPT leaves it alone), its chance (it may skip a trigger) and its ratchets (1x-4x within the step). Purple: the play head, the amber mark: the write head. Per sequence LEN, FLIP, SHIFT, CORRUPT, RANGE. On top: RUN, RESET, CHAIN, the scale, SNAPSHOT (keeps both sequences in the BUFFER) and RECALL. Below: every modulation amount in one row, both envelopes as curves (drag their boxes sideways) with TRIG MIX, and the cables patched. Double click: default, right click: MIDI Learn. PANEL goes back." },
     { 'S', "The dual sequencer", "" },
     { 'P', "Two sequencers of eight bits each. A bit is on (cyan) or off. On: it fires a trigger and holds a random voltage.", "" },
     { 'R', "TRIGGER", "Fires both envelopes by hand." },

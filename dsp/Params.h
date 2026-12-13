@@ -66,6 +66,11 @@ struct SeqMem {
     uint8_t bits[2] = {};
     int16_t cv[2][8] = {};
     int8_t writeOfs[2] = {};
+    /* the EDIT view's, per cell (all 0: as the hardware): locked (CORRUPT leaves it alone), the chance it skips a
+       trigger (0..100 %), its ratchets (0..3 more triggers within the step) */
+    uint8_t lock[2] = {};
+    uint8_t skip[2][8] = {};
+    uint8_t rat[2][8] = {};
 };
 struct Program {
     char name[NAME_LEN];

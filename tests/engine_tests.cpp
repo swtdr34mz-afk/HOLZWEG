@@ -433,6 +433,55 @@ int main()
                 CHECK(std::isfinite(v) && v < -15.0, "SPACE %d/%d at the top: %.1f dB", ro, to, v);
             }
     }
+    /* ---- the EDIT view's cells: a locked cell stays under full CORRUPT, a 100 % skip never triggers, three ratchets
+       make four triggers a step, and the old programs (all 0) stay as the hardware */
+    {
+        Engine e;
+        e.prepare(SR);
+        Program p = FACTORY[0];
+        p.p[P_CORRUPT1] = 1000;
+        p.p[P_TEMPO] = 900;
+        p.seq.lock[0] = 0xFF;
+        e.setProgram(p);
+        SeqMem a = e.seqMem();
+        e.setParam(P_RUN, 1);
+        play(e, (int)SR * 3);
+        bool same = a.bits[0] == e.seqMem().bits[0];
+        for (int i = 0; i < 8; i++) same = same && a.cv[0][i] == e.seqMem().cv[0][i];
+        CHECK(same, "locked cells changed under CORRUPT");
+    }
+    {
+        auto trigs = [](int skip, int rat) {
+            Engine e;
+            e.prepare(SR);
+            Program p = FACTORY[0];
+            p.p[P_TEMPO] = 250;
+            p.seq.bits[0] = 0xFF;
+            for (int i = 0; i < 8; i++) { p.seq.skip[0][i] = (uint8_t)skip; p.seq.rat[0][i] = (uint8_t)rat; }
+            e.setProgram(p);
+            e.setParam(P_RUN, 1);
+            int n = 0;
+            bool was = false;
+            std::vector<float> L(32), R(32);
+            for (int b = 0; b < (int)SR * 4 / 32; b++) {
+                e.render(L.data(), R.data(), 32);
+                bool on = e.jackLevel(O_SEQ1TRIG) > 1.0f;
+                if (on && !was) n++;
+                was = on;
+            }
+            return n;
+        };
+        const int plain = trigs(0, 0), skipped = trigs(100, 0), rat = trigs(0, 3);
+        CHECK(plain >= 4, "SEQ 1 triggers (%d)", plain);
+        CHECK(skipped == 0, "a 100 %% skip still triggered %d times", skipped);
+        CHECK(rat >= plain * 4 - 4 && rat <= plain * 4 + 4, "three ratchets: %d triggers (plain %d)", rat, plain);
+    }
+    {
+        Program p;
+        programInit(p);
+        float v = Engine::cellVolts(p, p.seq, 0, 0);
+        CHECK(std::isfinite(v), "cellVolts");
+    }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;
 }

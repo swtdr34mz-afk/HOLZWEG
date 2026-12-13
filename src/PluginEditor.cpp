@@ -1254,18 +1254,21 @@ void Panel::build()
             jacks.push_back({j, out, idx});
         }
     /* at the bottom, where the maker's logo is: the program's window and keys, SETTINGS, PHONE */
-    const float by = Y(0.955f);
+    const float by = Y(0.955f), wx = X(0.405f) - 60.0f;   /* (60 to the left: room for EDIT) */
     auto *win = add<Window>(*this);
-    win->setBounds((int)X(0.405f), (int)by - 25, 380, 50);
+    win->setBounds((int)wx, (int)by - 25, 380, 50);
     auto *pv = add<TextKey>(juce::String::fromUTF8("\xe2\x97\x80"), [this] { stepProgram(-1); });
-    pv->setBounds((int)X(0.405f) - 44, (int)by - 20, 40, 40);
+    pv->setBounds((int)wx - 44, (int)by - 20, 40, 40);
     pv->tipLabel = "PROGRAM DOWN";
-    float kx = X(0.405f) + 384.0f;
+    float kx = wx + 384.0f;
     auto *nx = add<TextKey>(juce::String::fromUTF8("\xe2\x96\xb6"), [this] { stepProgram(1); });
     nx->setBounds((int)kx, (int)by - 20, 40, 40);
     nx->tipLabel = "PROGRAM UP";
     auto *sv = add<TextKey>("SAVE", [this] { writeDialog(); });
     sv->setBounds((int)kx + 48, (int)by - 20, 66, 40);
+    auto *ek = add<TextKey>("EDIT", [] {});
+    ek->setBounds((int)kx + 122, (int)by - 20, 66, 40);
+    kx += 74.0f;
     auto *st = add<TextKey>("SETTINGS", [] {});
     st->setBounds((int)kx + 122, (int)by - 20, 100, 40);
     st->onClick = [this, st] { settingsMenu(localAreaToGlobal(st->getBounds())); };
@@ -1273,6 +1276,25 @@ void Panel::build()
     ph->setBounds((int)kx + 230, (int)by - 20, 80, 40);
     ph->onClick = [this, ph] { proc.remote.showPanel(*this, ph->getBounds()); };
     phoneR = ph->getBounds().toFloat();
+    ek->onClick = [this, ek] {
+        setView(proc.uiView.load() == 1 ? 0 : 1);
+        ek->text = proc.uiView.load() == 1 ? "PANEL" : "EDIT";
+        ek->repaint();
+    };
+    edit = std::make_unique<hwui::EditView>(proc);
+    addChildComponent(*edit);
+    edit->setBounds(0, 0, hwui::EditView::W, hwui::EditView::H);
+    if (proc.uiView.load() == 1) {
+        edit->setVisible(true);
+        ek->text = "PANEL";
+    }
+}
+
+void Panel::setView(int v)
+{
+    proc.uiView = v;
+    edit->setVisible(v == 1);
+    if (onView) onView();
 }
 
 /* ----------------------------------------------------------------------------- the picture --- */
@@ -1668,6 +1690,7 @@ void Panel::paint(juce::Graphics &g)
 
 void Panel::paintOverChildren(juce::Graphics &g)
 {
+    if (edit != nullptr && edit->isVisible()) return;   /* (no cables over the EDIT view) */
     auto cab = proc.cables();
     int n = 0;
     for (auto &c : cab)
@@ -1718,7 +1741,11 @@ HolzwegEditor::HolzwegEditor(HolzwegProcessor &p) : AudioProcessorEditor(&p), pr
 {
     addAndMakeVisible(panel);
     panel.setBounds(0, 0, HolzwegPanel::W, HolzwegPanel::H);
-    zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>());
+    auto sections = [this] {
+        zoom.setSections(swtd::HelpSettings::zoom() && proc.uiView.load() != 1 ? panel.zoomSections() : std::vector<szoom::Section>());
+    };
+    sections();
+    panel.onView = sections;
     const double W = HolzwegPanel::W, H = HolzwegPanel::H;
     auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
     if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
@@ -1739,7 +1766,7 @@ HolzwegEditor::HolzwegEditor(HolzwegProcessor &p) : AudioProcessorEditor(&p), pr
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, juce::String::fromUTF8("HOLZWEG"));
     help.withZoom();
-    help.onChange = [this] { zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>()); };
+    help.onChange = sections;
     addAndMakeVisible(help);
     placeHelp();
     swtd::fitToScreen(*this);

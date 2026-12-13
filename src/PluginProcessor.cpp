@@ -228,6 +228,12 @@ static juce::String memText(const SeqMem &m)
         s.add(juce::String(m.writeOfs[q]));
         for (int i = 0; i < 8; i++) s.add(juce::String(m.cv[q][i]));
     }
+    /* (the EDIT view's per cell: after the first 20, older versions read only those) */
+    for (int q = 0; q < 2; q++) {
+        s.add(juce::String(m.lock[q]));
+        for (int i = 0; i < 8; i++) s.add(juce::String(m.skip[q][i]));
+        for (int i = 0; i < 8; i++) s.add(juce::String(m.rat[q][i]));
+    }
     return s.joinIntoString(" ");
 }
 static void memFrom(const juce::String &t, SeqMem &m)
@@ -239,6 +245,16 @@ static void memFrom(const juce::String &t, SeqMem &m)
         m.bits[q] = (uint8_t)juce::jlimit(0, 255, s[k++].getIntValue());
         m.writeOfs[q] = (int8_t)juce::jlimit(0, 7, s[k++].getIntValue());
         for (int i = 0; i < 8; i++) m.cv[q][i] = (int16_t)juce::jlimit(-1000, 1000, s[k++].getIntValue());
+    }
+    for (int q = 0; q < 2; q++) {
+        m.lock[q] = 0;
+        for (int i = 0; i < 8; i++) m.skip[q][i] = m.rat[q][i] = 0;
+    }
+    if (s.size() < 20 + 34) return;
+    for (int q = 0; q < 2; q++) {
+        m.lock[q] = (uint8_t)juce::jlimit(0, 255, s[k++].getIntValue());
+        for (int i = 0; i < 8; i++) m.skip[q][i] = (uint8_t)juce::jlimit(0, 100, s[k++].getIntValue());
+        for (int i = 0; i < 8; i++) m.rat[q][i] = (uint8_t)juce::jlimit(0, 3, s[k++].getIntValue());
     }
 }
 
@@ -402,6 +418,7 @@ void HolzwegProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Midi
             switch (c.c) {
             case C_BUTTON: engine.button((Engine::Button)(c.v >> 1), c.v & 1); break;
             case C_TOGGLE: engine.toggleBit(c.v); break;
+            case C_CELL: engine.setCell((c.v >> 16) & 7, (c.v >> 15) & 1, (c.v >> 12) & 7, (c.v & 0xfff) - 1000); break;
             case C_PANIC: engine.panic(); break;
             default: break;
             }
