@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- HiDPI screens (Cubase on Windows at 150 % or 200 %): the window fits the screen, resize corner included <!-- no-announce -->
 
 ## 1.0.1
 - Host clock: the sequence now starts with the DAW's transport in Bitwig (and other hosts that send a quiet plugin to sleep) - HOLZWEG tells the host it never stops sounding, so it stays awake for PLAY.
