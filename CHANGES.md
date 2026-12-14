@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: presets you moved or deleted (e.g. the Legacy folder) no longer come back on the next start or update. <!-- no-announce -->
 
 ## 1.1.2
 - Sound: more analogue - both oscillators drift slowly like real VCOs (a gentle wander every few seconds, never a wobble), the VCO's sine carries a breath of 2nd and 3rd harmonic as from a triangle core, the mixer runs hot and a little lopsided (rasp and weight when pushed), the filter's input rounds off with even harmonics; the Init Patch opens with a touch of filter pluck and a little room
