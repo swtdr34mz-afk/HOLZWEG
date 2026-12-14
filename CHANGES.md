@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: moving a control in the EDIT view could stall the whole plugin for seconds (Linux/Bitwig) - the view now only redraws what changed, the panel under it rests, and a drag sends each value once
 
 ## 1.1.0
 - New EDIT view (key under the panel): both sequences cell by cell - gate, voltage with its note, LOCK against CORRUPT, chance, ratchets - plus SNAPSHOT/RECALL, all modulation amounts in one row, the envelopes as curves and the patched cables

@@ -108,6 +108,30 @@ int main(int argc, char **argv)
         std::printf("EDIT layout: %d problems\n", bad);
         if (bad) return 1;
     }
+    if (proc.uiView.load() == 1) {   /* the EDIT view: drawn anew only when something changed, the panel's parts under it gone */
+        HolzwegPanel *pan = nullptr;
+        for (auto *c : ed->getChildren())
+            if (auto *pp = dynamic_cast<HolzwegPanel *>(c)) pan = pp;
+        int bad = 0;
+        if (pan != nullptr && pan->edit != nullptr) {
+            for (auto *c : pan->getChildren())
+                if (c != pan->edit.get() && c->isVisible() && c->getY() < hwui::EditView::H) bad++;
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            const int r0 = pan->edit->renders;
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            const double t1 = juce::Time::getMillisecondCounterHiRes();
+            if (pan->edit->renders != r0) bad++;
+            proc.setValue(hw::P_TRIGMIX, proc.value(hw::P_TRIGMIX) == 0 ? 100 : 0);
+            (void)ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+            const double t2 = juce::Time::getMillisecondCounterHiRes();
+            if (pan->edit->renders != r0 + 1) bad++;
+            std::printf("EDIT: unchanged %.1f ms, changed %.1f ms\n", (t1 - t0) * 0.5, t2 - t1);
+        } else bad++;
+        std::printf("EDIT repaint: %d problems\n", bad);
+        if (bad) return 1;
+    }
     auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
     if (std::getenv("HOLZWEG_BENCH")) {   /* (the GUI's cost: a whole frame, a knob turned, at this scale) */
         auto ms = [](auto f, int n) { auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < n; i++) f(); return (juce::Time::getMillisecondCounterHiRes() - t0) / n; };
