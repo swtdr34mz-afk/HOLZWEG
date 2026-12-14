@@ -39,7 +39,7 @@ struct Svf {
     float s1 = 0.0f, s2 = 0.0f;
     inline void tick(float x, float g, float k, float &lp, float &bp)
     {
-        x = 1.6f * softT(x * 0.625f);
+        x = 1.6f * softT((x + 0.06f * x * x) * 0.625f);  /* (a little lopsided: the transistors' even harmonics) */
         float a1 = 1.0f / (1.0f + g * (g + k));
         float v1 = a1 * (s1 + g * (x - s2));
         v1 = 3.2f * softT(v1 * (1.0f / 3.2f));          /* the integrator's swing: room for the resonance, no runaway */
@@ -184,6 +184,11 @@ struct Engine::Impl {
 
     /* oscillators */
     float vcoPh = 0.0f, modPh = 0.25f, syncPrev = 0.0f;
+    /* the analogue drift (as OBERBUERGERMEISTER's): each oscillator wanders slowly to a new place every few seconds,
+       never a jitter - in octaves */
+    float drift[2] = {0.0f, 0.0f}, driftTo[2] = {0.0f, 0.0f};
+    int driftLeft[2] = {0, 0};
+    uint32_t driftSeed = 0x9e3779b9u;
     float nLp = 0.0f, nHp = 0.0f, nHpX = 0.0f;
     float foldDc = 0.0f;
     Svf vcf;
@@ -652,6 +657,18 @@ void Engine::render(float *L, float *R, int n)
     static const float LOG20 = std::log2(20.0f), LOG250 = std::log2(250.0f), LOG005 = std::log2(0.05f),
                        LOG26K = std::log2(26000.0f), LOG1000 = std::log2(1000.0f);
 
+    /* the drift: a new target every 1.5-4 s, reached over about a second (VCO +-4 cents, MOD VCO +-6) */
+    for (int o = 0; o < 2; o++) {
+        D.driftLeft[o] -= n;
+        if (D.driftLeft[o] <= 0) {
+            D.driftSeed = D.driftSeed * 1664525u + 1013904223u;
+            float r = (float)(D.driftSeed >> 9) / 8388608.0f * 2.0f - 1.0f;
+            D.driftTo[o] = r * (o ? 6.0f : 4.0f) / 1200.0f;
+            D.driftSeed = D.driftSeed * 1664525u + 1013904223u;
+            D.driftLeft[o] = (int)((1.5f + 2.5f * (float)(D.driftSeed >> 9) / 8388608.0f) * sro * 0.5f);
+        }
+        D.drift[o] += (D.driftTo[o] - D.drift[o]) * (1.0f - std::exp(-(float)n * 2.0f / (1.2f * sro)));
+    }
     for (int i = 0; i < n; i++) {
         float y2[2];
         for (int h = 0; h < 2; h++) {
@@ -734,9 +751,9 @@ void Engine::render(float *L, float *R, int n)
             float seq1 = D.cvOut[0], seq2 = D.cvOut[1];
             float kb = D.P(P_KBD) ? D.kbdOct : 0.0f;
             float vOct = LOG20 + K(P_VCO_FREQ) * LOG250 + D.in(I_VCO_VOCT, 0.0f) +
-                         B(P_VCO_EG1) * (eg1 / 8.0f) * 4.0f + K(P_VCO_SEQ1) * seq1 + kb;
+                         B(P_VCO_EG1) * (eg1 / 8.0f) * 4.0f + K(P_VCO_SEQ1) * seq1 + kb + D.drift[0];
             float mOct = LOG005 + K(P_MOD_FREQ) * LOG26K + D.in(I_MVCO_VOCT, 0.0f) +
-                         B(P_MOD_EG1) * (eg1 / 8.0f) * 4.0f + K(P_MOD_SEQ2) * seq2;
+                         B(P_MOD_EG1) * (eg1 / 8.0f) * 4.0f + K(P_MOD_SEQ2) * seq2 + D.drift[1];
             float fMod = minf(std::exp2(clampf(mOct, -6.0f, 13.0f)), 0.4f * sro);
             float sy = D.in(I_MVCO_SYNC, 0.0f);
             if (sy > 1.0f && D.syncPrev <= 1.0f) D.modPh = 0.25f;
@@ -749,7 +766,10 @@ void Engine::render(float *L, float *R, int n)
             float fmK = K(P_FM) * K(P_FM) * 5.0f;
             D.vcoPh += f * (1.0f + fmK * tri) / sro;        /* thru-zero: the phase may run backwards */
             D.vcoPh -= std::floor(D.vcoPh);
+            /* the VCO's sine is shaped from a triangle core, as on the hardware: never quite pure - a breath of 2nd
+               and 3rd harmonic (about -34 dB), the body a pure digital sine lacks */
             float sine = sinTurn(D.vcoPh);
+            sine = 1.02f * softT(sine * 1.12f) * (1.0f / 1.08f) + 0.02f * (sine * sine - 0.5f);
             float ring = sine * tri;
             /* noise: dark to the left, bright to the right */
             float wn = rndF(D.rng);
@@ -763,7 +783,7 @@ void Engine::render(float *L, float *R, int n)
             auto ch = [](float x, float lvl) { float g = 2.0f * lvl * lvl * 1.6f; return g <= 1.0f ? x * g : softT(x * g * 0.8f) * 1.25f; };
             float mix = ch(sine, K(P_VCO_LVL)) + ring * 2.0f * K(P_RING_LVL) * K(P_RING_LVL) * 1.6f +
                         ch(tri, K(P_MOD_LVL)) + ch(noise, K(P_NOISE_LVL));
-            mix = 1.5f * softT(mix * (1.0f / 1.5f));
+            mix = 1.5f * softT((mix * 1.06f + 0.05f * mix * mix) * (1.0f / 1.5f));   /* (run hot, lopsided: rasp and weight) */
             D.o[O_MIXER] = mix * 5.0f;
 
             /* ---- the two paths */
