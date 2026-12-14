@@ -133,9 +133,9 @@ void EditView::mouseDown(const juce::MouseEvent &e)
     case H_RECALL: proc.button(Engine::B_RECALL); return;
     case H_FLIP: proc.button(Engine::B_FLIP, w.a); return;
     case H_SHIFT: proc.button(Engine::B_SHIFT, w.a); return;
-    case H_GATE: proc.setCell(Engine::CELL_BIT, w.a, w.b, ((m.bits[w.a] >> w.b) & 1) ? 0 : 1); return;
-    case H_LOCK: proc.setCell(Engine::CELL_LOCK, w.a, w.b, ((m.lock[w.a] >> w.b) & 1) ? 0 : 1); return;
-    case H_RAT: proc.setCell(Engine::CELL_RAT, w.a, w.b, (m.rat[w.a][w.b] + 4 + dir) % 4); return;
+    case H_GATE: cellTo(Engine::CELL_BIT, w.a, w.b, ((m.bits[w.a] >> w.b) & 1) ? 0 : 1); return;
+    case H_LOCK: cellTo(Engine::CELL_LOCK, w.a, w.b, ((m.lock[w.a] >> w.b) & 1) ? 0 : 1); return;
+    case H_RAT: cellTo(Engine::CELL_RAT, w.a, w.b, (m.rat[w.a][w.b] + 4 + dir) % 4); return;
     case H_CV: drag = {w, m.cv[w.a][w.b], e.position.x, e.position.y, true}; mouseDrag(e); return;
     case H_CHANCE: drag = {w, 100 - m.skip[w.a][w.b], e.position.x, e.position.y, true}; return;
     default: break;
@@ -148,6 +148,33 @@ void EditView::mouseDown(const juce::MouseEvent &e)
         return;
     }
     drag = {w, proc.value(p), e.position.x, e.position.y, true};
+    proc.param(p)->beginChangeGesture();   /* (one gesture for the whole drag, as a knob does) */
+}
+
+void EditView::mouseUp(const juce::MouseEvent &)
+{
+    if (drag.on) {
+        const int p = paramOf(drag.w);
+        if (p >= 0) proc.param(p)->endChangeGesture();
+    }
+    drag = {};
+}
+
+/* during a drag: only a value that changed goes on (a mouse sends many moves for the same value) */
+void EditView::dragTo(int p, int v)
+{
+    v = juce::jlimit(PARAMS[p].lo, PARAMS[p].hi, v);
+    if (v == proc.value(p)) return;
+    auto *q = proc.param(p);
+    q->setValueNotifyingHost(q->convertTo0to1((float)v));
+}
+
+void EditView::cellTo(int what, int s, int c, int v)
+{
+    const SeqMem m = proc.seqShown();
+    const int now = what == Engine::CELL_CV ? m.cv[s][c] : what == Engine::CELL_LOCK ? (m.lock[s] >> c) & 1
+                  : what == Engine::CELL_SKIP ? m.skip[s][c] : what == Engine::CELL_RAT ? m.rat[s][c] : (m.bits[s] >> c) & 1;
+    if (v != now) proc.setCell(what, s, c, v);
 }
 
 void EditView::mouseDrag(const juce::MouseEvent &e)
@@ -157,17 +184,17 @@ void EditView::mouseDrag(const juce::MouseEvent &e)
     const float fine = e.mods.isShiftDown() ? 0.1f : 1.0f;
     if (drag.w.what == H_CV) {
         if (e.mods.isShiftDown()) {
-            proc.setCell(Engine::CELL_CV, drag.w.a, drag.w.b, juce::jlimit(-1000, 1000, drag.start + (int)std::lround(dy * 2.0f)));
+            cellTo(Engine::CELL_CV, drag.w.a, drag.w.b, juce::jlimit(-1000, 1000, drag.start + (int)std::lround(dy * 2.0f)));
             return;
         }
         auto r = rect(H_CV, drag.w.a, drag.w.b);
         const float t = 1.0f - (e.position.y - r.getY()) / r.getHeight();
-        proc.setCell(Engine::CELL_CV, drag.w.a, drag.w.b, (int)std::lround(juce::jlimit(0.0f, 1.0f, t) * 2000.0f) - 1000);
+        cellTo(Engine::CELL_CV, drag.w.a, drag.w.b, (int)std::lround(juce::jlimit(0.0f, 1.0f, t) * 2000.0f) - 1000);
         return;
     }
     if (drag.w.what == H_CHANCE) {
         const int c = juce::jlimit(0, 100, drag.start + (int)std::lround(dy * 100.0f / 220.0f * fine));
-        proc.setCell(Engine::CELL_SKIP, drag.w.a, drag.w.b, 100 - c);
+        cellTo(Engine::CELL_SKIP, drag.w.a, drag.w.b, 100 - c);
         return;
     }
     const int p = paramOf(drag.w);
@@ -176,15 +203,15 @@ void EditView::mouseDrag(const juce::MouseEvent &e)
     /* EG boxes go sideways like the curves they move; LENGTH a cell per 16 px */
     const float mv = drag.w.what == H_EG ? (e.position.x - drag.x0) + dy : dy;
     const float per = d.kind == K_NUM ? 1.0f / 16.0f : (float)(d.hi - d.lo) / 220.0f * fine;
-    proc.setValue(p, juce::jlimit(d.lo, d.hi, drag.start + (int)std::lround(mv * per)));
+    dragTo(p, drag.start + (int)std::lround(mv * per));
 }
 
 void EditView::mouseDoubleClick(const juce::MouseEvent &e)
 {
     const auto w = at(e.position);
-    drag = {};
-    if (w.what == H_CV) { proc.setCell(Engine::CELL_CV, w.a, w.b, 0); return; }
-    if (w.what == H_CHANCE) { proc.setCell(Engine::CELL_SKIP, w.a, w.b, 0); return; }
+    mouseUp(e);   /* (ends the gesture of the second click's drag) */
+    if (w.what == H_CV) { cellTo(Engine::CELL_CV, w.a, w.b, 0); return; }
+    if (w.what == H_CHANCE) { cellTo(Engine::CELL_SKIP, w.a, w.b, 0); return; }
     const int p = paramOf(w);
     if (p < 0 || PARAMS[p].kind == K_ONOFF || PARAMS[p].kind == K_CHOICE) return;
     proc.setValue(p, PARAMS[p].def);
@@ -196,17 +223,53 @@ void EditView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelD
     const int dir = wd.deltaY > 0 ? 1 : wd.deltaY < 0 ? -1 : 0;
     if (dir == 0) return;
     const SeqMem m = proc.seqShown();
-    if (w.what == H_CV) { proc.setCell(Engine::CELL_CV, w.a, w.b, juce::jlimit(-1000, 1000, m.cv[w.a][w.b] + dir * 20)); return; }
-    if (w.what == H_CHANCE) { proc.setCell(Engine::CELL_SKIP, w.a, w.b, juce::jlimit(0, 100, m.skip[w.a][w.b] - dir * 5)); return; }
+    if (w.what == H_CV) { cellTo(Engine::CELL_CV, w.a, w.b, juce::jlimit(-1000, 1000, m.cv[w.a][w.b] + dir * 20)); return; }
+    if (w.what == H_CHANCE) { cellTo(Engine::CELL_SKIP, w.a, w.b, juce::jlimit(0, 100, m.skip[w.a][w.b] - dir * 5)); return; }
     const int p = paramOf(w);
     if (p < 0 || PARAMS[p].kind == K_ONOFF || PARAMS[p].kind == K_CHOICE) return;
     const int step = PARAMS[p].kind == K_NUM ? 1 : 10;
     proc.setValue(p, juce::jlimit(PARAMS[p].lo, PARAMS[p].hi, proc.value(p) + dir * step));
 }
 
+uint64_t EditView::signature() const
+{
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](int64_t v) { h = (h ^ (uint64_t)v) * 1099511628211ull; };
+    for (int i = 0; i < NPARAM; i++) mix(proc.value(i));
+    const SeqMem m = proc.seqShown();
+    for (int s = 0; s < 2; s++) {
+        mix(m.bits[s]); mix(m.lock[s]);
+        for (int c = 0; c < 8; c++) { mix(m.cv[s][c]); mix(m.skip[s][c]); mix(m.rat[s][c]); }
+        mix(proc.playHead[s].load()); mix(proc.writeHead[s].load());
+    }
+    mix(proc.led[3].load() > 0.5f);
+    mix(juce::Time::getMillisecondCounterHiRes() - flash < 600.0);
+    for (auto &c : proc.cables()) { mix(c.out); mix(c.in); }
+    const Where w = isMouseOver(true) ? at(getMouseXYRelative().toFloat()) : Where{};
+    mix(w.what * 64 + w.a * 8 + w.b);
+    return h | 1;
+}
+
 void EditView::paint(juce::Graphics &g)
 {
-    glass(g, (float)getWidth(), (float)getHeight());
+    const float sc = juce::jlimit(0.25f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const uint64_t sig = signature();
+    if (!img.isValid() || std::abs(sc - imgScale) > 0.01f || sig != shownSig) {
+        const int iw = juce::jmax(1, (int)std::ceil((float)W * sc)), ih = juce::jmax(1, (int)std::ceil((float)H * sc));
+        if (!img.isValid() || img.getWidth() != iw || img.getHeight() != ih) img = juce::Image(juce::Image::RGB, iw, ih, false);
+        juce::Graphics ig(img);
+        ig.addTransform(juce::AffineTransform::scale(sc));
+        render(ig);
+        renders++;
+        imgScale = sc;
+        shownSig = sig;
+    }
+    g.drawImageTransformed(img, juce::AffineTransform::scale(1.0f / imgScale));
+}
+
+void EditView::render(juce::Graphics &g)
+{
+    glass(g, (float)W, (float)H);
     const Program prog = proc.currentProgram();
     const SeqMem m = proc.seqShown();
     const auto P = [&](int p) { return (int)prog.p[p]; };

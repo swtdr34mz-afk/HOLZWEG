@@ -1285,7 +1285,7 @@ void Panel::build()
     addChildComponent(*edit);
     edit->setBounds(0, 0, hwui::EditView::W, hwui::EditView::H);
     if (proc.uiView.load() == 1) {
-        edit->setVisible(true);
+        setView(1);
         ek->text = "PANEL";
     }
 }
@@ -1293,7 +1293,19 @@ void Panel::build()
 void Panel::setView(int v)
 {
     proc.uiView = v;
+    /* the panel's parts under the EDIT view go away while it shows: their lights and meters would repaint it all the time */
+    if (v == 1)
+        for (auto *c : getChildren())
+            if (c != edit.get() && c->isVisible() && c->getY() < hwui::EditView::H) {
+                c->setVisible(false);
+                hiddenForEdit.push_back(c);
+            }
     edit->setVisible(v == 1);
+    if (v != 1) {
+        for (auto &c : hiddenForEdit)
+            if (c != nullptr) c->setVisible(true);
+        hiddenForEdit.clear();
+    }
     if (onView) onView();
 }
 
