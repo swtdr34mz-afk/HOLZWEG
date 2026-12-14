@@ -37,8 +37,9 @@ Program make(const char *name, std::initializer_list<Set> sets, Seq s1, Seq s2, 
 std::vector<Program> build()
 {
     std::vector<Program> v;
-    /* the home base: a sine and a rhythm already in the sequencers - press RUN, turn SEQ1 CV RANGE */
-    v.push_back(make("Init Patch", {},
+    /* the home base: a sine and a rhythm already in the sequencers - press RUN, turn SEQ1 CV RANGE; a touch of filter
+       pluck and a little room, so the first note already breathes */
+    v.push_back(make("Init Patch", {{P_VCF_EG1, 140}, {P_RES, 260}, {P_SPACE, 160}},
                      {0b01011011, {-120, 340, 80, 610, -420, 220, -260, 480}},
                      {0b10010101, {300, -500, 150, 700, -90, 420, -300, 60}}));
     /* SIGNATURE 1, the melody: a pentatonic line from SEQ1 that slowly loses its way (CORRUPT 1 just above zero),

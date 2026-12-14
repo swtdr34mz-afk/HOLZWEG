@@ -89,7 +89,9 @@ int main()
     {
         Engine e;
         e.prepare(SR);
-        e.setProgram(FACTORY[0]);
+        Program kp = FACTORY[0];
+        kp.p[P_SPACE] = 0;                                  /* (the room's tail would blur the zero crossings) */
+        e.setProgram(kp);
         e.setFinish(false);
         e.noteOn(67, 1.0f);
         Run r = play(e, 12000);
