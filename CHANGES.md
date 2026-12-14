@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fix: a fast swipe on the phone remote could crash the DAW; a wrong key from one device no longer locks out your phone. <!-- no-announce -->
+- Fix: program changes no longer click for a moment; MPE no longer switches itself on after a stuck note; MIDI Learn now writes clean automation; a project keeps its program by name. <!-- no-announce -->
 
 ## 1.1.2
 - Sound: more analogue - both oscillators drift slowly like real VCOs (a gentle wander every few seconds, never a wobble), the VCO's sine carries a breath of 2nd and 3rd harmonic as from a triangle core, the mixer runs hot and a little lopsided (rasp and weight when pushed), the filter's input rounds off with even harmonics; the Init Patch opens with a touch of filter pluck and a little room
