@@ -1824,7 +1824,10 @@ HolzwegEditor::~HolzwegEditor()
 void HolzwegEditor::placeHelp()
 {
     /* (under the panel, right of PHONE) */
-    help.placeBesidePhone(panel.phoneArea(), (float)HolzwegPanel::W, (float)HolzwegPanel::H);
+    {   /* ? + Ko-fi centred between the screw beside PHONE and the logo, level with PHONE */
+        auto ph = panel.phoneArea();
+        help.place(0.8014f, ph.getCentreY() / (float)HolzwegPanel::H, 0.01556f);
+    }
 }
 
 void HolzwegEditor::resized()
