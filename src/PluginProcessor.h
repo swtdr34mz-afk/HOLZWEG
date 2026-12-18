@@ -6,6 +6,7 @@
  * (the HOST clock). A program also keeps the two sequences, the BUFFER and the patch cables. The panel's buttons come
  * through a small queue; what the sequencers hold comes back as a snapshot for the panel and the saved state. */
 #pragma once
+#include <memory>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
@@ -15,6 +16,9 @@
 
 class HolzwegProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
+public:
+    std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
+private:
 public:
     swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
     swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
