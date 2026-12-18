@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLZWEG) */
 #include "EditView.h"
+#include "../SwtdGesture.h"
 #include "EditLook.h"
 #include <cmath>
 
@@ -148,14 +149,14 @@ void EditView::mouseDown(const juce::MouseEvent &e)
         return;
     }
     drag = {w, proc.value(p), e.position.x, e.position.y, true};
-    proc.param(p)->beginChangeGesture();   /* (one gesture for the whole drag, as a knob does) */
+    swtd::gestureBegin(proc.param(p));   /* (one gesture for the whole drag, as a knob does) */
 }
 
 void EditView::mouseUp(const juce::MouseEvent &)
 {
     if (drag.on) {
         const int p = paramOf(drag.w);
-        if (p >= 0) proc.param(p)->endChangeGesture();
+        if (p >= 0) swtd::gestureEnd(proc.param(p));
     }
     drag = {};
 }
@@ -220,7 +221,7 @@ void EditView::mouseDoubleClick(const juce::MouseEvent &e)
 void EditView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &wd)
 {
     const auto w = at(e.position);
-    const int dir = wd.deltaY > 0 ? 1 : wd.deltaY < 0 ? -1 : 0;
+    const int dir = swtd::wheelSteps(this, wd);
     if (dir == 0) return;
     const SeqMem m = proc.seqShown();
     if (w.what == H_CV) { cellTo(Engine::CELL_CV, w.a, w.b, juce::jlimit(-1000, 1000, m.cv[w.a][w.b] + dir * 20)); return; }
