@@ -12,6 +12,7 @@
 #include "BinaryData.h"
 #include "ui/MoogKnob.h"
 #include "ui/Keys.h"
+#include "../common/SwtdPicture.h"
 
 using namespace rvui;
 using namespace hw;
@@ -126,7 +127,7 @@ template <class F> void underBulb(juce::Component &c, juce::Graphics &g, F &&pai
 {
     if (!nightLook) { paintIt(g); return; }
     const float sc = juce::jmax(1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-    juce::Image im(juce::Image::ARGB, juce::jmax(1, (int)std::ceil((float)c.getWidth() * sc)), juce::jmax(1, (int)std::ceil((float)c.getHeight() * sc)), true);
+    juce::Image im = swtd::picture(juce::Image::ARGB, juce::jmax(1, (int)std::ceil((float)c.getWidth() * sc)), juce::jmax(1, (int)std::ceil((float)c.getHeight() * sc)), true);
     {
         juce::Graphics ig(im);
         ig.addTransform(juce::AffineTransform::scale(sc));
@@ -1695,7 +1696,7 @@ void Panel::paint(juce::Graphics &g)
     }
     if (sharp.remake(background, backgroundScale, full)) {
         backgroundScale = full;
-        background = juce::Image(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), true);
+        background = swtd::picture(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), true);
         juce::Graphics bg(background);
         bg.addTransform(juce::AffineTransform::scale(full));
         paintBackground(bg, full);

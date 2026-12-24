@@ -3,6 +3,7 @@
 #include "Keys.h"
 #include <cmath>
 #include <map>
+#include "../../common/SwtdPicture.h"
 
 namespace keys
 {
@@ -60,7 +61,7 @@ juce::Image key(float d, float margin, juce::Colour base, juce::uint32 variant, 
     if (auto it = cache->find(k); it != cache->end()) return it->second;
     const float S = d + margin * 2.0f;
     const int N = juce::jmax(8, (int)std::ceil(S * px));
-    juce::Image img(juce::Image::ARGB, N, N, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, N, N, true);
     {
         juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
         const float Rc = d * 0.5f, Rh = Rc + 1.4f, c = (float)N / px * 0.5f, eps = 0.3f / px;
